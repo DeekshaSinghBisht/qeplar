@@ -196,10 +196,23 @@ def test_csv_legacy_without_sun_column(tmp_path, sample_results):
     p = tmp_path / "old.csv"
     write_pass_csv(sample_results, p)
     lines = p.read_text().splitlines()
-    legacy = "\n".join(",".join(line.split(",")[:-1]) for line in lines) + "\n"
+    # v0.1 files: no sun_elevation_deg and no coupling_efficiency column
+    legacy = "\n".join(",".join(line.split(",")[:-2]) for line in lines) + "\n"
     p.write_text(legacy)
     loaded = load_pass_csv(p)
     assert loaded[0].sun_elevation_deg is None
+    assert loaded[0].coupling_efficiency == 1.0
+
+
+def test_csv_v03_without_coupling_column(tmp_path, sample_results):
+    p = tmp_path / "v03.csv"
+    write_pass_csv(sample_results, p)
+    lines = p.read_text().splitlines()
+    assert lines[0].endswith("coupling_efficiency")
+    p.write_text("\n".join(",".join(line.split(",")[:-1]) for line in lines) + "\n")
+    loaded = load_pass_csv(p)
+    assert loaded[0].coupling_efficiency == 1.0
+    assert loaded[0].sun_elevation_deg == pytest.approx(sample_results[0].sun_elevation_deg)
 
 
 class TestStimInjection:

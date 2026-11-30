@@ -26,7 +26,6 @@ from sgp4.api import Satrec, jday
 from orbitq.atmosphere import (
     aperture_averaging_factor,
     beer_lambert_transmittance,
-    fried_parameter,
     geometric_transmittance,
     scintillation_index,
     total_transmittance,
@@ -39,6 +38,7 @@ from orbitq.models import (
     WeatherProfile,
 )
 from orbitq.solar import night_sky_background_scale, sun_elevation_deg
+from orbitq.turbulence import field_stop_coupling, fried_parameter_site, smf_coupling_efficiency
 
 #: Earth rotation rate (rad/s), IERS conventional value.
 _OMEGA_EARTH_RAD_S = 7.292115e-5
@@ -230,6 +230,10 @@ def simulate_pass(
     pointing_jitter_urad: float = 0.0,
     aperture_averaging: bool = True,
     include_moon: bool = True,
+    receiver_coupling: str = "none",
+    rx_tracking_jitter_urad: float = 0.0,
+    cn2_ground: float = 1.0e-14,
+    wind_rms_ms: float = 21.0,
 ) -> list[PassResult]:
     """Simulate a satellite pass and return per-step quantum channel results.
 
@@ -257,6 +261,21 @@ def simulate_pass(
     * In ``AUTO`` weather the background includes twilight and, if
       ``include_moon``, scattered moonlight toward the satellite
       (Krisciunas & Schaefer 1991).
+    * ``receiver_coupling`` adds turbulence-dependent loss *after* the
+      pupil (:mod:`orbitq.turbulence`):
+
+      - ``"none"`` (default) applies no such loss;
+      - ``"field_stop"`` is the encircled energy of the short-exposure
+        Kolmogorov PSF inside ``field_of_view_urad`` (full angle), the same
+        FOV that sets the background;
+      - ``"smf"`` is single-mode-fibre coupling (Dikmelik & Davidson 2005).
+
+      ``rx_tracking_jitter_urad`` is the residual one-axis tracking error of
+      the receiver's fine-pointing loop. The factor is stored in
+      ``coupling_efficiency`` and multiplied into η.
+    * ``fried_parameter_m`` uses the Hufnagel–Valley profile referenced
+      to the station altitude (:func:`orbitq.turbulence.fried_parameter_site`).
+      ``cn2_ground`` and ``wind_rms_ms`` set the profile (HV-5/7 by default).
     """
     if config is not None:
         station = config.station
@@ -278,6 +297,8 @@ def simulate_pass(
         pointing_jitter_urad = config.pointing_jitter_urad
         aperture_averaging = config.aperture_averaging
         include_moon = config.include_moon
+        receiver_coupling = config.receiver_coupling
+        rx_tracking_jitter_urad = config.rx_tracking_jitter_urad
 
     if isinstance(tle_lines, str):
         line1, line2 = parse_tle(tle_lines)
@@ -289,6 +310,9 @@ def simulate_pass(
         start_time_utc = datetime.now(timezone.utc)
     if start_time_utc.tzinfo is None:
         start_time_utc = start_time_utc.replace(tzinfo=timezone.utc)
+
+    if receiver_coupling not in ("none", "field_stop", "smf"):
+        raise ValueError("receiver_coupling must be 'none', 'field_stop' or 'smf'")
 
     if extinction_per_km is None:
         from orbitq.models import EXTINCTION_PER_KM
@@ -322,10 +346,20 @@ def simulate_pass(
             station_altitude_m=station.altitude_m,
             pointing_jitter_urad=pointing_jitter_urad,
         )
-        r0 = fried_parameter(elev, wavelength_nm=wavelength_nm)
-        sigma_i2 = scintillation_index(rng, elev, wavelength_nm=wavelength_nm)
+        r0 = fried_parameter_site(elev, wavelength_nm, station.altitude_m, cn2_ground, wind_rms_ms)
+        if receiver_coupling == "field_stop":
+            coupling = field_stop_coupling(field_of_view_urad, telescope_diameter_m, r0, wavelength_nm,
+                                           residual_jitter_urad=rx_tracking_jitter_urad)
+        elif receiver_coupling == "smf":
+            coupling = smf_coupling_efficiency(telescope_diameter_m, r0)
+        else:
+            coupling = 1.0
+        eta = eta * coupling
+        sigma_i2 = scintillation_index(rng, elev, wavelength_nm=wavelength_nm,
+                                       cn2_ground=cn2_ground, wind_rms_ms=wind_rms_ms)
         if aperture_averaging and elev > 0.0:
-            sigma_i2 *= aperture_averaging_factor(telescope_diameter_m, elev, wavelength_nm)
+            sigma_i2 *= aperture_averaging_factor(telescope_diameter_m, elev, wavelength_nm,
+                                                  cn2_ground=cn2_ground, wind_rms_ms=wind_rms_ms)
 
         # --- Illumination ---
         sun_el = sun_elevation_deg(dt, station.latitude_deg, station.longitude_deg)
@@ -364,6 +398,7 @@ def simulate_pass(
                 geometric_transmittance=float(eta_geo),
                 atmospheric_transmittance=float(eta_atm),
                 sun_elevation_deg=sun_el,
+                coupling_efficiency=float(coupling),
             )
         )
     return results

@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.5.0 — 2026-11-30
+
+### Added
+- **Third real experiment: the Micius entanglement downlinks** (Yin et al., Science 356,
+  1140, 2017; Nature 582, 501, 2020). `orbitq validate yin2020` and these `presets` functions:
+  `yin2020_single_link_comparison`, `yin2020_two_link_check`, `yin2017_coincidence_check`
+  and `yin2020_delingha_passes`.
+  - The 12 Delingha nights of ED Fig. 1 are located from Space-Track TLEs.
+  - The range dependence of the single-link attenuation (ED Fig. 3) is reproduced to
+    0.25 dB (2016) and 0.18 dB (2018) rms, with only one hardware offset per epoch.
+  - The 2.75 dB 2016→2018 improvement is recovered as hardware: the model's geometry
+    change is −0.05 dB.
+  - The 2017 Delingha–Lijiang pass is identified from its published ranges alone
+    (2016-11-25, both ranges within 1 km, 277 s).
+  - Predicted coincidence rate: 1.69 Hz vs 1.1 Hz measured (×1.53, out of sample).
+  - Fig. 2 two-link trace: 70.1/61.1/72.9 dB vs 71/57/69.5 dB.
+  - New built-in stations `delingha`, `nanshan` and `lijiang`; 16 more historical element sets.
+- **Receiver-side turbulence** (`orbitq.turbulence`):
+  - Kolmogorov encircled energy through a field stop: short or long exposure, central
+    obscuration, residual tracking jitter (Fried 1966).
+  - Single-mode-fibre coupling (Dikmelik & Davidson 2005).
+  - G-tilt variance (Tyler 1994).
+  - Uplink and downlink beam wander.
+  - Site-referenced Hufnagel–Valley r0.
+- `simulate_pass(receiver_coupling="none"|"field_stop"|"smf", rx_tracking_jitter_urad=...,
+  cn2_ground=..., wind_rms_ms=...)`. `PassResult.coupling_efficiency` and the CSV column
+  `coupling_efficiency` are new; older CSVs still load.
+- CLI options `simulate --receiver-coupling --fov --rx-jitter`.
+- `presets.micius_fit_extinction` and `micius_campaign_turbulence_sensitivity`.
+  `micius_campaign_comparison` takes `receiver_coupling` and `field_of_view_urad`.
+- physics.md §19 (receiver turbulence) and §20 (Yin validation); references [25]–[27].
+- 77 new tests (445 total).
+
+### Changed
+- The Fried parameter is now referenced to the station altitude. Sea-level stations are
+  unchanged, and all existing validation numbers are unchanged.
+
+### Findings
+- **Field-stop coupling does not explain the 1.75× Micius campaign gap.** With a 20 µrad
+  stop and a refitted extinction the median goes from 1.746 to 1.742 and the scatter from
+  ×1.443 to ×1.431. The calibration night (19 Dec 2016) has the lowest model/measured ratio
+  of all 12 matched nights, so the gap is a calibration-night effect.
+- The lumped Xinglong extinction (0.1385 /km) is strongly disfavoured at Delingha:
+  1.64 vs ~1.0 dB per 100 km. Much of it is an elevation-independent loss.
+
 ## 0.4.0 — 2026-11-30
 
 ### Added

@@ -522,5 +522,200 @@
         "tca_utc": "2017-05-22T16:05:02.735475+00:00"
       }
     ]
-  }
+  },
+  "yin2020_single_link": {
+    "previous": {
+      "range_km": [
+        600.0,
+        800.0,
+        1000.0,
+        1200.0
+      ],
+      "model_db": [
+        31.655793381038936,
+        33.61193112701298,
+        35.56806887298703,
+        37.52420661896106
+      ],
+      "measured_db": [
+        31.63,
+        33.56,
+        35.96,
+        37.21
+      ],
+      "residual_db": [
+        -0.02579338103893747,
+        -0.05193112701297764,
+        0.39193112701297395,
+        -0.31420661896105884
+      ],
+      "rms_db": 0.2528329231819196,
+      "offset_db": 13.754225276637118,
+      "model_slope_db_per_100km": 0.9780688729870208,
+      "measured_slope_db_per_100km": 0.9300000000000004,
+      "n_points": 1181
+    },
+    "current": {
+      "range_km": [
+        600.0,
+        800.0,
+        1000.0,
+        1200.0
+      ],
+      "model_db": [
+        28.940014093201107,
+        30.87667136440037,
+        32.81332863559963,
+        34.74998590679889
+      ],
+      "measured_db": [
+        28.63,
+        30.94,
+        32.97,
+        34.84
+      ],
+      "residual_db": [
+        -0.31001409320110795,
+        0.06332863559963187,
+        0.156671364400367,
+        0.09001409320111264
+      ],
+      "rms_db": 0.18218651669930694,
+      "offset_db": 10.95913233104094,
+      "model_slope_db_per_100km": 0.9683286355996303,
+      "measured_slope_db_per_100km": 1.0350000000000008,
+      "n_points": 1147
+    },
+    "improvement": {
+      "measured_mean_db": 2.745,
+      "model_geometry_db": -0.05009294559617672,
+      "offset_difference_db": 2.7950929455961777
+    }
+  },
+  "yin2020_single_link_xinglong_alpha": {
+    "range_km": [
+      600.0,
+      800.0,
+      1000.0,
+      1200.0
+    ],
+    "model_db": [
+      26.9227640679015,
+      30.2042546893005,
+      33.4857453106995,
+      36.7672359320985
+    ],
+    "measured_db": [
+      28.63,
+      30.94,
+      32.97,
+      34.84
+    ],
+    "residual_db": [
+      1.7072359320984987,
+      0.7357453106994996,
+      -0.5157453106995007,
+      -1.9272359320984975
+    ],
+    "rms_db": 1.3634705033062342,
+    "offset_db": 7.109762353240696,
+    "model_slope_db_per_100km": 1.6407453106995002,
+    "measured_slope_db_per_100km": 1.0350000000000008,
+    "n_points": 1147
+  },
+  "yin2020_two_link": {
+    "offset_db_per_link": 10.95913233104094,
+    "model_start_db": 70.14476021245562,
+    "model_min_db": 61.13039185030041,
+    "model_end_db": 72.94829491565754,
+    "model_t_min_s": 122.0,
+    "measured_start_db": 71.0,
+    "measured_min_db": 57.0,
+    "measured_end_db": 69.5,
+    "measured_t_min_s": 145.0,
+    "range_sum_at_min_km": 1540.913477996716,
+    "nanshan_min_range_km": 612.0377364097283,
+    "delingha_min_range_km": 854.7606418490573
+  },
+  "yin2017_coincidence": {
+    "offset_db_per_link": 13.754225276637118,
+    "window_s": 277.0,
+    "delingha_min_range_km": 545.5368454353772,
+    "delingha_max_range_km": 1681.4910683343699,
+    "lijiang_min_range_km": 561.1125588272951,
+    "lijiang_max_range_km": 1698.4987950456048,
+    "model_min_attenuation_db": 64.07893321789996,
+    "model_max_attenuation_db": 70.69340633520196,
+    "model_coincidence_rate_hz": 1.6868158110116955,
+    "measured_coincidence_rate_hz": 1.1,
+    "measured_min_attenuation_db": 64.0,
+    "measured_max_attenuation_db": 82.0
+  },
+  "campaign_turbulence_sensitivity": [
+    {
+      "n_rows": 23.0,
+      "n_matched": 12.0,
+      "median_abs_range_err_km": 0.16593488786293165,
+      "max_abs_range_err_km": 1.9908422978663793,
+      "max_abs_elevation_err_deg": 1.2739260139432247,
+      "median_peak_ratio": 1.746319405585182,
+      "peak_ratio_scatter_factor": 1.4426782626660921,
+      "fraction_within_factor_2": 0.6666666666666666,
+      "field_of_view_urad": 0.0,
+      "extinction_per_km": 0.1385,
+      "range_correlation": 0.28937775583207
+    },
+    {
+      "n_rows": 23.0,
+      "n_matched": 12.0,
+      "median_abs_range_err_km": 0.16593488786293165,
+      "max_abs_range_err_km": 1.9908422978663793,
+      "max_abs_elevation_err_deg": 1.2739260139432247,
+      "median_peak_ratio": 1.7464754247518157,
+      "peak_ratio_scatter_factor": 1.4432794006717542,
+      "fraction_within_factor_2": 0.6666666666666666,
+      "field_of_view_urad": 50.0,
+      "extinction_per_km": 0.1355724334716797,
+      "range_correlation": 0.2930865127437942
+    },
+    {
+      "n_rows": 23.0,
+      "n_matched": 12.0,
+      "median_abs_range_err_km": 0.16593488786293165,
+      "max_abs_range_err_km": 1.9908422978663793,
+      "max_abs_elevation_err_deg": 1.2739260139432247,
+      "median_peak_ratio": 1.7436747487685351,
+      "peak_ratio_scatter_factor": 1.4349482735625487,
+      "fraction_within_factor_2": 0.6666666666666666,
+      "field_of_view_urad": 30.0,
+      "extinction_per_km": 0.13017845153808594,
+      "range_correlation": 0.286656967336198
+    },
+    {
+      "n_rows": 23.0,
+      "n_matched": 12.0,
+      "median_abs_range_err_km": 0.16593488786293165,
+      "max_abs_range_err_km": 1.9908422978663793,
+      "max_abs_elevation_err_deg": 1.2739260139432247,
+      "median_peak_ratio": 1.7415993672974985,
+      "peak_ratio_scatter_factor": 1.4308091163996426,
+      "fraction_within_factor_2": 0.6666666666666666,
+      "field_of_view_urad": 20.0,
+      "extinction_per_km": 0.12207603454589844,
+      "range_correlation": 0.2755658188081669
+    },
+    {
+      "n_rows": 23.0,
+      "n_matched": 12.0,
+      "median_abs_range_err_km": 0.16593488786293165,
+      "max_abs_range_err_km": 1.9908422978663793,
+      "max_abs_elevation_err_deg": 1.2739260139432247,
+      "median_peak_ratio": 1.7392784420882499,
+      "peak_ratio_scatter_factor": 1.427586399296531,
+      "fraction_within_factor_2": 0.6666666666666666,
+      "field_of_view_urad": 15.0,
+      "extinction_per_km": 0.11105155944824219,
+      "range_correlation": 0.2602227041665791
+    }
+  ]
 }

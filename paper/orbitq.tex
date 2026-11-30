@@ -39,13 +39,17 @@ noise models and Stim noise schedules that can be injected into QEC circuits. We
 (\SI{0.0004}{\degree} elevation, \SI{2.5}{m} range agreement), the solar model against
 the JPL DE421 ephemeris (\SI{0.005}{\degree}), and both simulator exporters
 statistically against closed-form predictions. Using historical Space-Track orbits
-(no orbit fitting), we compare OrbitQ with two independent satellite experiments.
+(no orbit fitting), we compare OrbitQ with three satellite experiments.
 For Micius, the published pass geometry is reproduced to \SI{0.3}{km}, and a single
 fitted loss parameter predicts the sifted rates at \SI{645}{km} and \SI{1200}{km}
 to within 7\% and 28\%. For SOCRATES/SOTA, closest approach agrees to \SI{0.1}{s}
 and the predicted 10~MHz clock Doppler shift agrees with the measured offset to
 \SI{7}{Hz}. Applied out of sample to 11 further Micius nights, the calibrated
-model has a median rate bias of $1.75\times$ with $\times1.44$ scatter. A case study shows that
+model has a median rate bias of $1.75\times$ with $\times1.44$ scatter. Turbulence
+coupling loss does not remove this bias, which we trace to the calibration night.
+For the Micius entanglement downlinks, the range dependence of the attenuation is
+reproduced to \SI{0.25}{dB}~rms, and the 2017 coincidence rate is predicted
+out of sample to $1.5\times$. A case study shows that
 automatically accounting for solar illumination can turn an apparently
 excellent pass (\num{8.7e7} key bits) into zero usable key.
 \end{abstract}
@@ -126,7 +130,11 @@ $\eta_{atm}=\exp[-\alpha e^{-h_s/H}\min(L,H/\sin\theta)]$ for a station at
 altitude $h_s$, so only the lower atmosphere attenuates. Weather profiles set
 $\alpha$ (\SIrange{0.02}{0.5}{km^{-1}} at \SI{810}{nm}). Gaussian pointing jitter
 of RMS $\sigma$ per axis contributes $\eta_{p}=\theta_d^2/(\theta_d^2+4\sigma^2)$, and
-$\eta=\eta_{geo}\,\eta_{atm}\,\eta_{p}\,\eta_{sys}$.
+$\eta=\eta_{geo}\,\eta_{atm}\,\eta_{p}\,\eta_{sys}$. An optional receiver-coupling
+factor multiplies $\eta$. It is the encircled energy inside the field stop,
+computed from the short-exposure Kolmogorov OTF~\cite{fried1966} with a
+site-referenced $r_0$, or the single-mode-fibre efficiency~\cite{dikmelik2005}.
+Downlink beam wander is shown to be negligible (\si{cm} for a \SI{5}{m} spot).
 
 \textbf{Turbulence.} The Hufnagel--Valley profile $C_n^2(h)$~\cite{hufnagel1974,valley1980}
 gives the Fried parameter
@@ -230,6 +238,30 @@ weakly correlated with range ($r=0.27$): the measured rates are not even
 monotonic in range, which points to night-to-night atmospheric and alignment
 variation.
 
+\textbf{Turbulence coupling.} Adding field-stop coupling (\SIrange{15}{50}{\micro rad})
+and refitting $\alpha$ moves part of the lumped loss into an elevation-dependent
+term. It changes the campaign median only from 1.746 to 1.739 and the
+scatter from $\times1.443$ to $\times1.428$. The reason is that 19~Dec has the
+lowest model/measured ratio (0.91) of all twelve nights. The bias is therefore
+a calibration-night effect, not missing elevation physics.
+
+\textbf{Micius entanglement.} The entanglement downlinks of Micius~\cite{yin2017,yin2020}
+use different optics (\SI{810}{nm}) and different stations (Delingha,
+\SI{3153}{m}; Nanshan; Lijiang). The twelve Delingha nights of~\cite{yin2020}
+are located from TLEs, and their minimum ranges match the published traces.
+With the default clear-night extinction and one hardware offset per epoch
+(\SI{13.8}{dB} in 2016, \SI{11.0}{dB} in 2018), the single-link attenuation at
+600--\SI{1200}{km} is reproduced to \SI{0.25}{dB} and \SI{0.18}{dB}~rms
+(Fig.~\ref{fig:real}c). The model's geometry differs by only \SI{-0.05}{dB}
+between epochs, so the measured \SI{2.75}{dB} gain is attributed to hardware,
+as published. The Xinglong $\alpha$ would make the slope 60\% too steep. The
+2017 Delingha--Lijiang pass~\cite{yin2017} is identified from its published
+ranges alone (25~Nov 2016; both ranges within \SI{1}{km}, \SI{277}{s}). With
+the 2016 offset it predicts a minimum two-link loss of \SI{64.1}{dB}
+(published \SI{64}{dB}) and a coincidence rate of \SI{1.69}{Hz} (measured
+\SI{1.1}{Hz}). For the double downlink of~\cite{yin2020} (Fig.~2), the model
+reproduces the start of the trace to \SI{1}{dB} but is \SI{4}{dB} shallower at the minimum.
+
 \textbf{SOCRATES/SOTA.} As an independent satellite, station and team, we
 used the 5~Aug 2016 downlink of the \SI{50}{kg} SOCRATES microsatellite to
 NICT Koganei~\cite{takenaka2017}. The orbit comes from a TLE \SI{13}{h} older than
@@ -243,15 +275,16 @@ The published space losses (\SI{-57.8}{dB}, \SI{-56.9}{dB}) are reproduced to
 \SI{0.1}{dB} once the paper's top-hat beam convention is adopted. OrbitQ's
 Gaussian convention is \SI{1.59}{dB} lower for the same FWHM.
 
-\begin{figure}[t]
+\begin{figure*}[t]
 \centering
-\includegraphics[width=\columnwidth]{fig_realorbit.pdf}
+\includegraphics[width=0.9\textwidth]{fig_realorbit.pdf}
 \caption{Real-orbit validation. (a) Predicted Doppler shift of the SOTA 10~MHz
 clock and the measured offset~\cite{takenaka2017}. (b) Out-of-sample peak sifted
-rates for the geometry-matched Micius orbits~\cite{liao2017}. Lines: 1:1 and
-factor~2.}
+rates for the geometry-matched Micius QKD orbits~\cite{liao2017}. Lines: 1:1 and
+factor~2. (c) Micius--Delingha single-link attenuation~\cite{yin2020}, measured
+(points) and OrbitQ with one constant offset per epoch (lines).}
 \label{fig:real}
-\end{figure}
+\end{figure*}
 
 \begin{table}[t]
 \caption{Validation summary (geometry rows: ISS over Matera, 1~Jan 2024).}
@@ -278,6 +311,8 @@ Injected Stim noise & Stim round noise & identical DEM \\
 Micius range, 12 orbits & \cite{liao2017} & \SI{2.0}{km} (med.\ 0.17) \\
 SOTA closest approach & \cite{takenaka2017} & \SI{0.1}{s} \\
 SOTA clock Doppler & \cite{takenaka2017}: \SI{96.5}{Hz} & \SI{7}{Hz} \\
+Delingha loss vs range & \cite{yin2020} & \SI{0.25}{dB} rms \\
+2017 coinc.\ rate & \cite{yin2017}: \SI{1.1}{Hz} & \SI{1.69}{Hz} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -364,12 +399,14 @@ scintillation strengths (per-realisation processing).}
 % ---------------------------------------------------------------------------
 \section{Limitations and Outlook}
 
-OrbitQ~0.4 deliberately favours transparent, first-order models. The background
+OrbitQ~0.5 deliberately favours transparent, first-order models. The background
 is a scaled reference model rather than radiative transfer; moonlight uses a
 V-band model scaled to the NIR, and the daytime sun--target separation is not
 included. The Micius comparison shows that default clear-sky losses are
-optimistic by $\sim\!3\times$ and should be calibrated per site; beam wander
-and coupling losses are not modelled separately. Finite-key analysis covers decoy
+optimistic by $\sim\!3\times$ and should be calibrated per site. Even after
+calibration, absolute rates are about \SI{2}{dB} optimistic out of sample, for
+both Micius payloads. Receiver coupling requires the field stop, which is rarely
+published. Finite-key analysis covers decoy
 BB84 only, and the BBM92 model ignores detector dead time. Planned extensions
 are uplink and Bell-test (E91/CHSH) modes and multi-satellite scheduling.
 
@@ -480,6 +517,15 @@ vol.~22, pp.~1608--1609, 1983.
 \bibitem{ks1991}
 K.~Krisciunas and B.~E. Schaefer, ``A model of the brightness of moonlight,''
 \emph{Publ. Astron. Soc. Pac.}, vol.~103, pp.~1033--1039, 1991.
+
+\bibitem{fried1966}
+D.~L. Fried, ``Optical resolution through a randomly inhomogeneous medium for very
+long and very short exposures,'' \emph{J. Opt. Soc. Am.}, vol.~56, pp.~1372--1379, 1966.
+
+\bibitem{dikmelik2005}
+C.~Dikmelik and F.~M. Davidson, ``Fiber-coupling efficiency for free-space optical
+communication through atmospheric turbulence,'' \emph{Appl. Opt.}, vol.~44,
+pp.~4946--4952, 2005.
 
 \end{thebibliography}
 

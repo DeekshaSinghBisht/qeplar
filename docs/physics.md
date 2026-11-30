@@ -568,6 +568,175 @@ two-thirds of the nights fall within a factor 2. Two observations follow:
 The 19 Dec night was among the better ones. A campaign-median
 extinction would remove the bias but not the scatter.
 
+## 19. Receiver-side turbulence: coupling loss, tilt and beam wander (v0.5)
+
+The terms in §§2–5 describe how much light reaches the pupil. Turbulence
+also decides how much of that light reaches the detector. The module
+`orbitq.turbulence` covers four effects, and `simulate_pass` exposes the
+coupling loss as `receiver_coupling="none" | "field_stop" | "smf"`. The
+default is `"none"`, so earlier results do not change.
+
+**Site-referenced Fried parameter.** `fried_parameter_site` integrates the
+Hufnagel–Valley profile from the station altitude upwards. The free-atmosphere
+terms are functions of altitude above sea level, and the 100 m surface layer
+follows the local ground. At sea level the result equals §4. At Delingha
+(3153 m) and 810 nm it gives r0 = 0.130 m at zenith instead of 0.111 m.
+
+**Field stop / multimode fibre** [25]. The focal-plane encircled energy is
+
+$$
+\mathrm{EE}(\theta) = 2\pi\theta\int_0^{D/\lambda} T_\mathrm{tel}(f)\,T_\mathrm{atm}(f)\,
+T_\mathrm{jit}(f)\,J_1(2\pi\theta f)\,df,
+$$
+
+The factors are:
+
+- $T_\mathrm{tel}$ is the (optionally obscured) circular-pupil OTF.
+- $T_\mathrm{atm} = \exp\{-3.44(\lambda f/r_0)^{5/3}[1-(\lambda f/D)^{1/3}]\}$
+  is the short-exposure (tilt-tracked) Kolmogorov OTF. Without the bracket
+  it is the long-exposure OTF.
+- $T_\mathrm{jit} = \exp(-2\pi^2\sigma^2 f^2)$ is the residual tracking
+  jitter.
+
+Checks:
+
+- Airy limit: EE(1.22 λ/D) = 0.838.
+- 1 m telescope at 810 nm with a 20 µrad full-angle field stop under
+  HV-5/7 at sea level: coupling 0.92 at zenith and 0.75 at 20°. With a
+  50 µrad stop the values are 0.98 and 0.96.
+
+**Single-mode fibre** [26]. Dikmelik & Davidson's double integral, with the
+optimal mode match a = 1.121 and ρ0 = r0/2.1, gives 0.8145 without
+turbulence and 0.42, 0.17, 0.032 for D/r0 = 1, 2, 5. Without adaptive
+optics this is prohibitive for metre-class telescopes. That is why fibre-coupled
+satellite receivers use adaptive optics or small sub-apertures.
+
+**Tilt** [27]. One-axis gradient-tilt (G-tilt) variance is
+$\sigma^2 = 0.170\,(D/r_0)^{5/3}(\lambda/D)^2$, i.e. 2.3 µrad rms for
+D = 1 m and r0 = 0.1 m. This is the load on the receiver's fine-tracking loop.
+
+**Beam wander.**
+
+- **Uplink.** The turbulence sits at the transmitter, which gives metres of
+  wander at LEO ([6], eq. 12.48). For example, 45°, 500 km and a 15 cm
+  beam waist give 3.8 m rms.
+- **Downlink.** The beam is already metres wide when it reaches the
+  atmosphere, and the lever arm is only ~10 km. A geometric-optics estimate
+  gives about 1 cm rms for a 5 m spot, i.e. negligible. The function
+  `beam_wander_downlink_m2` exists so that this need not be taken on faith.
+
+**Does coupling loss explain the Micius campaign gap?** No.
+`micius_campaign_turbulence_sensitivity()` adds field-stop coupling,
+refits the extinction on 19 Dec 2016 (`micius_fit_extinction`) and
+re-predicts the 11 out-of-sample nights of §18:
+
+| Field stop (full angle) | refit α (km⁻¹) | median peak ratio | scatter | r(range, log ratio) |
+|---|---|---|---|---|
+| none                     | 0.1385 | 1.746 | ×1.443 | 0.29 |
+| 50 µrad                  | 0.1356 | 1.747 | ×1.443 | 0.29 |
+| 30 µrad                  | 0.1302 | 1.744 | ×1.435 | 0.29 |
+| 20 µrad                  | 0.1221 | 1.742 | ×1.431 | 0.28 |
+| 15 µrad                  | 0.1111 | 1.739 | ×1.428 | 0.26 |
+
+A smaller stop moves part of the fitted "extinction" into a physical
+coupling loss and slightly reduces the range correlation. The median and
+scatter barely move.
+
+The reason is the calibration night. 19 Dec 2016 has the **lowest**
+model/measured ratio of all 12 matched nights (0.91). It was the best
+night relative to any smooth elevation model, so every other night looks
+worse. The 1.75× is therefore night-to-night variation (weather,
+alignment, detector condition), not missing elevation-dependent physics.
+A campaign-median calibration removes the bias. Only per-night data (for
+example seeing monitors) could remove the scatter.
+
+## 20. Third experiment: Micius entanglement downlinks (Yin et al. 2017, 2020)
+
+`orbitq validate yin2020` compares OrbitQ with the published attenuation
+and count data of the Micius entanglement source [3, 14]:
+
+- 810 nm, ~10 µrad divergence, 5.9 M pairs/s.
+- Receivers: Delingha (3153 m, 1.2 m telescope), Nanshan (2028 m, 1.2 m)
+  and Lijiang (3233 m, 1.8 m).
+
+All three checks share the same physics: diffraction, Beer–Lambert with the
+default clear-night 0.02 km⁻¹ referenced to site altitude, and real
+Space-Track TLEs. There is **one** fitted constant per hardware generation,
+the system offset.
+
+**(a) Single-link attenuation vs range (ED Fig. 3 of [14]).** The six
+Delingha nights of Extended Data Fig. 1 in each epoch are located from TLEs.
+The rule is the highest night pass after 15 UTC. Its minimum range
+reproduces the first data point of each night (e.g. 2016-12-12: 492 km,
+88.1°; 2018-09-15: 550 km, 61.0°). Model points above 10° and below
+1600 km are pooled and fitted linearly in range, as in the paper:
+
+| Range | 2016 meas. | 2016 model | 2018 meas. | 2018 model |
+|---|---|---|---|---|
+| 600 km  | 31.63 | 31.66 | 28.63 | 28.94 |
+| 800 km  | 33.56 | 33.61 | 30.94 | 30.88 |
+| 1000 km | 35.96 | 35.57 | 32.97 | 32.81 |
+| 1200 km | 37.21 | 37.52 | 34.84 | 34.75 |
+| rms | | 0.25 dB | | 0.18 dB |
+| slope (dB/100 km) | 0.93 | 0.98 | 1.04 | 0.97 |
+
+- **Offsets.** The fitted offsets are 13.75 dB (2016) and 10.96 dB
+  (2018). These are hardware losses: transmitter optics (~3 dB), receiver
+  optics and detectors.
+- **Upgrade.** The model's geometry-only change between epochs is −0.05 dB.
+  The measured 2.75 dB improvement therefore lands entirely in the offset,
+  as the paper states (receiver upgrade).
+- **Shape.** The range dependence is a genuine prediction, and it holds to
+  5 % in slope.
+- **Xinglong α.** The lumped Xinglong extinction (α = 0.1385, §16) gives
+  a slope of 1.64 dB/100 km here and an rms of 1.4 dB. Part of that fitted
+  "extinction" at Xinglong is therefore an elevation-independent loss.
+- **Field-stop coupling.** Adding it (20 µrad) steepens the slope to
+  1.11 dB/100 km. That is still acceptable for 2018 (0.20 dB rms) but
+  worse for 2016 (0.43 dB). With 50 µrad nothing changes.
+
+**(b) Two-link attenuation (Fig. 2 of [14]).** Fig. 2 has no date. The
+Micius ground track repeats, so the Delingha–Nanshan geometry of Fig. 2a
+recurs every ~3 weeks. 2018-11-29 18:10:50 UTC matches the digitised ranges
+to 10 km rms (Nanshan minimum 612 km, Delingha 855 km). With the 2018
+offset applied to both links:
+
+| | start | minimum | end |
+|---|---|---|---|
+| Fig. 2b (digitised, ±1 dB) | 71.0 dB | 57.0 dB (t ≈ 145 s) | 69.5 dB |
+| OrbitQ | 70.1 dB | 61.1 dB (t = 122 s) | 72.9 dB |
+
+The start agrees to 1 dB, but the measured trace is deeper. The minimum is
+4 dB lower than the sum of two typical single links, and the swing is
+14 dB rather than 9 dB. Possible reasons:
+
+- that pass had better-than-typical seeing or alignment near culmination;
+- the Nanshan station performed better than Delingha.
+
+OrbitQ does not reproduce this.
+
+**(c) Coincidence rate, Yin et al. 2017 [3].** The paper gives the
+Delingha–Lijiang pass only through its ranges (545–1680 km and
+560–1700 km), its duration (~275 s) and its start time (~01:30 Beijing).
+A search of every Delingha–Lijiang night pass from Sep 2016 to Jun 2017
+finds the best match on **2016-11-25 at 17:37 UTC**. Both minimum ranges
+agree to 1 km; the next-best candidate is 12 km off:
+
+- 277 s with both stations above 10°;
+- ranges 546–1681 km and 561–1698 km, summed 1602–2403 km
+  (published 1600–2400 km).
+
+With the 2016 offset on both links (no parameter fitted to the 2017
+paper) and 5.9 M pairs/s:
+
+- the predicted two-link attenuation spans 64.1–70.7 dB (published 64–82 dB);
+- the mean coincidence rate is **1.69 Hz vs 1.1 Hz measured**, ×1.53.
+
+This is the same size and sign as the Micius QKD campaign median (×1.75,
+§18). The model is systematically optimistic by ~2 dB on a typical night,
+and the published 82 dB maximum shows low-elevation losses that the
+clear-sky model misses.
+
 ## References
 
 [1] D. S. Vallado, *Fundamentals of Astrodynamics and Applications*,
@@ -664,3 +833,14 @@ huggingface.co/datasets/oxzoid/space-track-tle-history.
 M. Toyoshima, "Satellite-to-ground quantum-limited communication using a
 50-kg-class microsatellite," *Nature Photonics* **11**, 502–508 (2017).
 doi:10.1038/nphoton.2017.107
+
+[25] D. L. Fried, "Optical resolution through a randomly inhomogeneous
+     medium for very long and very short exposures," *J. Opt. Soc. Am.*
+     **56**, 1372–1379 (1966).
+
+[26] C. Dikmelik & F. M. Davidson, "Fiber-coupling efficiency for
+     free-space optical communication through atmospheric turbulence,"
+     *Appl. Opt.* **44**, 4946–4952 (2005).
+
+[27] G. A. Tyler, "Bandwidth considerations for tracking through
+     turbulence," *J. Opt. Soc. Am. A* **11**, 358–367 (1994).

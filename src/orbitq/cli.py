@@ -173,6 +173,16 @@ def simulate(
     point_receiver: bool = typer.Option(
         False, "--point-receiver", help="Report point-receiver scintillation (no aperture averaging)",
     ),
+    receiver_coupling: str = typer.Option(
+        "none", "--receiver-coupling",
+        help="Turbulence coupling loss after the pupil: none | field_stop | smf",
+    ),
+    field_of_view: float = typer.Option(
+        50.0, "--fov", min=0.1, help="Receiver field of view / field stop, full angle in µrad",
+    ),
+    rx_jitter: float = typer.Option(
+        0.0, "--rx-jitter", min=0.0, help="Residual receiver tracking jitter per axis in µrad (field_stop)",
+    ),
 ):
     """Simulate a satellite pass → CSV of quantum channel parameters."""
     try:
@@ -184,6 +194,9 @@ def simulate(
     except ValueError:
         valid = ", ".join(p.value for p in WeatherProfile)
         raise typer.BadParameter(f"Invalid --weather {weather!r}. Valid: {valid}")
+    if receiver_coupling not in ("none", "field_stop", "smf"):
+        raise typer.BadParameter(
+            f"Invalid --receiver-coupling {receiver_coupling!r}. Valid: none, field_stop, smf")
     if not Path(tle).exists():
         raise typer.BadParameter(f"TLE file not found: {tle}")
     line1, line2 = load_tle_file(tle)
@@ -204,6 +217,9 @@ def simulate(
         pointing_jitter_urad=pointing_jitter,
         include_moon=not no_moon,
         aperture_averaging=not point_receiver,
+        field_of_view_urad=field_of_view,
+        receiver_coupling=receiver_coupling,
+        rx_tracking_jitter_urad=rx_jitter,
     )
     if not results:
         console.print("[yellow]No steps in range (check TLE epoch / station / min-elevation).[/yellow]")
@@ -218,6 +234,9 @@ def simulate(
         f"η range: [{min(etas):.3g}, {max(etas):.3g}]  "
         f"max elevation: {max(r.elevation_deg for r in results):.1f}°"
     )
+    if receiver_coupling != "none":
+        cs = [r.coupling_efficiency for r in results]
+        console.print(f"Receiver coupling ({receiver_coupling}): {min(cs):.3f} to {max(cs):.3f}")
     sun = [r.sun_elevation_deg for r in results if r.sun_elevation_deg is not None]
     if sun:
         lit = sum(1 for x in sun if x > -12.0) / len(sun)
@@ -374,13 +393,13 @@ def benchmark(
         )
 
 
-VALIDATION_EXPERIMENTS = ("micius", "micius-campaign", "sota")
+VALIDATION_EXPERIMENTS = ("micius", "micius-campaign", "sota", "yin2020")
 
 
 @app.command()
 def validate(
     experiment: str = typer.Argument(
-        "micius", help="Published experiment: micius | micius-campaign | sota"
+        "micius", help="Published experiment: micius | micius-campaign | sota | yin2020"
     ),
     fitted: bool = typer.Option(
         True, "--fitted/--no-fit",
@@ -393,6 +412,7 @@ def validate(
     micius           Micius → Xinglong decoy BB84, 19 Dec 2016 (Liao et al., Nature 2017)
     micius-campaign  All 23 Micius orbits of Extended Data Table 2 (out-of-sample rates)
     sota             SOCRATES/SOTA → NICT Koganei, 5 Aug 2016 (Takenaka et al., Nat. Photon. 2017)
+    yin2020          Micius entanglement downlinks to Delingha/Nanshan/Lijiang (Yin et al. 2017, 2020)
     """
     exp = experiment.lower()
     if exp == "micius":
@@ -401,6 +421,8 @@ def validate(
         _validate_micius_campaign(fitted)
     elif exp == "sota":
         _validate_sota()
+    elif exp == "yin2020":
+        _validate_yin2020()
     else:
         raise typer.BadParameter(
             f"Unknown experiment {experiment!r} (available: {', '.join(VALIDATION_EXPERIMENTS)})"
@@ -528,6 +550,66 @@ def _validate_sota() -> None:
         "propagation. The measured Doppler includes the SOTA oscillator offset; drift is "
         "measured over a 1 s window. Space loss uses the paper's convention (uniform cone, "
         "full angle = FWHM). Count rates are not compared because tracking dominated them.[/dim]"
+    )
+
+
+def _validate_yin2020() -> None:
+    from orbitq.presets import (
+        yin2017_coincidence_check,
+        yin2020_single_link_comparison,
+        yin2020_two_link_check,
+    )
+
+    s = yin2020_single_link_comparison()
+    table = Table(title="Micius → Delingha single-link attenuation (Yin et al., Nature 582, 501, 2020, ED Fig. 3)")
+    table.add_column("Range (km)", justify="right")
+    for ep in ("previous", "current"):
+        table.add_column(f"{ep} meas/model (dB)", justify="right")
+    for i, x in enumerate(s["current"]["range_km"]):
+        table.add_row(f"{x:.0f}", *(f"{s[ep]['measured_db'][i]:.2f} / {s[ep]['model_db'][i]:.2f}"
+                                     for ep in ("previous", "current")))
+    table.add_row("rms (dB)", *(f"{s[ep]['rms_db']:.2f}" for ep in ("previous", "current")), style="bold")
+    table.add_row("slope dB/100 km", *(f"{s[ep]['measured_slope_db_per_100km']:.2f} / "
+                                      f"{s[ep]['model_slope_db_per_100km']:.2f}"
+                                      for ep in ("previous", "current")))
+    table.add_row("offset (dB) *", *(f"{s[ep]['offset_db']:.2f}" for ep in ("previous", "current")))
+    console.print(table)
+    imp = s["improvement"]
+    console.print(
+        f"Upgrade 2016 → 2018: measured {imp['measured_mean_db']:.2f} dB; geometry/atmosphere "
+        f"change in the model {imp['model_geometry_db']:+.2f} dB, so the improvement is hardware "
+        "(as the paper states)."
+    )
+    t = yin2020_two_link_check()
+    tl = _ratio_table("Delingha–Nanshan two-link attenuation, Fig. 2 geometry (out of sample)")
+    for name, key, fmt in (("Start of 287 s window (dB)", "start_db", "{:.1f}"),
+                           ("Minimum (dB)", "min_db", "{:.1f}"),
+                           ("End of window (dB)", "end_db", "{:.1f}"),
+                           ("Time of minimum (s)", "t_min_s", "{:.0f}")):
+        meas, model = t[f"measured_{key}"], t[f"model_{key}"]
+        tl.add_row(name, fmt.format(meas), fmt.format(model), f"{model / meas:.2f}")
+    console.print(tl)
+    c = yin2017_coincidence_check()
+    tc = _ratio_table("Delingha–Lijiang entanglement pass (Yin et al., Science 356, 1140, 2017), 2016-11-25")
+    rows = [
+        ("Window, both ≥ 10° (s)", 275.0, c["window_s"], "{:.0f}"),
+        ("Delingha range min (km)", 545.0, c["delingha_min_range_km"], "{:.0f}"),
+        ("Delingha range max (km)", 1680.0, c["delingha_max_range_km"], "{:.0f}"),
+        ("Lijiang range min (km)", 560.0, c["lijiang_min_range_km"], "{:.0f}"),
+        ("Lijiang range max (km)", 1700.0, c["lijiang_max_range_km"], "{:.0f}"),
+        ("Two-link attenuation min (dB)", c["measured_min_attenuation_db"], c["model_min_attenuation_db"], "{:.1f}"),
+        ("Two-link attenuation max (dB)", c["measured_max_attenuation_db"], c["model_max_attenuation_db"], "{:.1f}"),
+        ("Coincidence rate (Hz)", c["measured_coincidence_rate_hz"], c["model_coincidence_rate_hz"], "{:.2f}"),
+    ]
+    for name, meas, model, fmt in rows:
+        tc.add_row(name, fmt.format(meas), fmt.format(model), f"{model / meas:.2f}")
+    console.print(tc)
+    console.print(
+        "[dim]* One constant per epoch (hardware loss) is fitted to ED Fig. 3. Everything else is "
+        "predicted: the range dependence (clear-night extinction, no fit), the two-link trace (2018 "
+        "offset on both links) and the 2017 coincidence rate (2016 offset, 5.9 M pairs/s). Orbits: "
+        "Space-Track TLEs. Fig. 2 carries no date, so a pass with the same geometry is used "
+        "(it recurs every ~3 weeks). The 2017 pass is identified from its published ranges alone.[/dim]"
     )
 
 

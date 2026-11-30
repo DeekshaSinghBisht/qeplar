@@ -75,7 +75,18 @@ and a script to regenerate them.
   the other nights, the single-night calibration over-predicts the peak
   sifted rate by a median factor of 1.75, with ×1.44 scatter. Night-to-night
   atmospheric variation of this size is a property of the data, and OrbitQ
-  makes it visible.
+  makes it visible. Adding turbulence-induced field-stop coupling loss
+  (Kolmogorov OTF, site-referenced $r_0$) and refitting changes the median
+  only from 1.75 to 1.74. The calibration night was simply the best of the
+  twelve.
+- **Micius entanglement downlinks [@yin2017; @yin2020].** These use a
+  different payload and stations (Delingha, Nanshan, Lijiang):
+  - with one hardware offset per epoch, the Delingha single-link attenuation
+    from 600 to 1200 km is reproduced to 0.25 dB (2016) and 0.18 dB (2018) rms;
+  - the 2017 Delingha–Lijiang pass is identified from its published ranges
+    alone;
+  - its coincidence rate is predicted out of sample as 1.69 Hz, against
+    1.1 Hz measured.
 - **SOCRATES/SOTA → NICT Koganei, 5 Aug 2016 [@takenaka2017].** This is an
   independent satellite, station and team:
   - closest approach agrees to 0.1 s and range to 0.6 km;
@@ -87,7 +98,7 @@ and a script to regenerate them.
 The software is further checked against Skyfield and JPL DE421 ephemerides,
 the decoy-state benchmark of @ma2005, the finite-key scaling of @lim2014,
 and statistical tests of the Qiskit and Stim exports against closed-form
-predictions. In total there are 368 automated tests on Python 3.10–3.13.
+predictions. In total there are 445 automated tests on Python 3.10–3.13.
 
 # Limitations
 
@@ -95,8 +106,10 @@ predictions. In total there are 368 automated tests on Python 3.10–3.13.
   transfer.
 - **Atmosphere.** The clear-sky default is optimistic by about 3× until
   `extinction_per_km` is calibrated for a site.
-- **Beam effects.** Beam wander, adaptive optics and polarisation-reference
-  drift are not modelled.
+- **Beam effects.** Adaptive optics and polarisation-reference drift are not
+  modelled. Receiver coupling loss needs the (rarely published) field stop.
+- **Absolute rates.** After calibration, out-of-sample rates are about 2 dB
+  optimistic for both Micius payloads.
 
 # Acknowledgements
 

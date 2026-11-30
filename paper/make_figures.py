@@ -373,7 +373,24 @@ numbers["sota"] = sota_2016_comparison()
 campaign = micius_campaign_comparison()
 numbers["micius_campaign"] = {"summary": campaign_summary(campaign), "rows": campaign}
 
-fig, (a, b) = plt.subplots(1, 2, figsize=(7.0, 2.4))
+# ---------------------------------------------------------------- v0.5: Micius entanglement, turbulence coupling
+from orbitq.presets import (
+    YIN_2020_SINGLE_LINK,
+    micius_campaign_turbulence_sensitivity,
+    yin2017_coincidence_check,
+    yin2020_single_link_comparison,
+    yin2020_two_link_check,
+)
+
+yin_single = yin2020_single_link_comparison()
+numbers["yin2020_single_link"] = yin_single
+numbers["yin2020_single_link_xinglong_alpha"] = yin2020_single_link_comparison(
+    extinction_per_km=0.1385)["current"]
+numbers["yin2020_two_link"] = yin2020_two_link_check()
+numbers["yin2017_coincidence"] = yin2017_coincidence_check()
+numbers["campaign_turbulence_sensitivity"] = micius_campaign_turbulence_sensitivity()
+
+fig, (a, b, c) = plt.subplots(1, 3, figsize=(7.2, 2.3))
 _sat = Satrec.twoline2rv(*historical_tle("socrates_2016-08-05"))
 _st = get_builtin_station("koganei")
 _t0 = datetime(2016, 8, 5, 13, 55, tzinfo=timezone.utc)
@@ -385,7 +402,7 @@ a.axhline(0, color="k", lw=0.4)
 a.set_xlabel("time from published TCA (min)")
 a.set_ylabel("10 MHz clock shift (Hz)")
 a.legend(fontsize=6.5, loc="lower left")
-a.set_title("(a) SOCRATES/SOTA, 5 Aug 2016", fontsize=8)
+a.set_title("(a) SOTA, 5 Aug 2016", fontsize=8)
 _m = [r for r in campaign if r["matched"]]
 _x = [r["peak_sifted_kbps"] for r in _m]
 _y = [r["model_peak_sifted_kbps"] for r in _m]
@@ -401,7 +418,17 @@ b.plot(_l, _l / 2, "k:", lw=0.6)
 b.set_xlabel("measured peak sifted rate (kb/s)")
 b.set_ylabel("OrbitQ (kb/s)")
 b.legend(fontsize=6.5, loc="upper left")
-b.set_title(f"(b) Micius campaign, {len(_m)}/23 orbits matched", fontsize=8)
+b.set_title(f"(b) Micius QKD, {len(_m)}/23 orbits", fontsize=8)
+_xs = np.array(YIN_2020_SINGLE_LINK["range_km"])
+for ep, col, lab in (("previous", "C0", "2016"), ("current", "C2", "2018")):
+    c.errorbar(_xs, YIN_2020_SINGLE_LINK[f"{ep}_db"], fmt="o", ms=3.5, color=col,
+               label=f"measured {lab}")
+    c.plot(_xs, yin_single[ep]["model_db"], "-", color=col, lw=1.0,
+           label=f"OrbitQ +{yin_single[ep]['offset_db']:.1f} dB")
+c.set_xlabel("Micius–Delingha range (km)")
+c.set_ylabel("single-link attenuation (dB)")
+c.legend(fontsize=6.0, loc="upper left")
+c.set_title("(c) Micius entanglement", fontsize=8)
 fig.tight_layout()
 for ext in ("pdf", "png"):
     fig.savefig(OUT / f"fig_realorbit.{ext}")

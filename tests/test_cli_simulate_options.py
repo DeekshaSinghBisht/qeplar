@@ -95,3 +95,26 @@ def test_unknown_station_rejected(tle_file, tmp_path):
     res = CliRunner().invoke(app, ["simulate", "--tle", str(tle_file), "-o", str(tmp_path / "x.csv"),
                                    "--station", "atlantis"])
     assert res.exit_code != 0
+
+
+def test_field_stop_coupling_reaches_csv(tle_file, tmp_path, baseline):
+    rows = _run(tle_file, tmp_path, "fs", "--weather", "auto", "--receiver-coupling", "field_stop",
+                "--fov", "20")
+    c = _col(rows, "coupling_efficiency")
+    assert all(0.5 < x < 1.0 for x in c)
+    assert _col(rows, "transmittance_eta") == pytest.approx(
+        [b * x for b, x in zip(_col(baseline, "transmittance_eta"), c)], rel=1e-6)
+    assert all(x == 1.0 for x in _col(baseline, "coupling_efficiency"))
+
+
+def test_rx_jitter_lowers_coupling(tle_file, tmp_path):
+    a = _run(tle_file, tmp_path, "fs1", "--receiver-coupling", "field_stop", "--fov", "20")
+    b = _run(tle_file, tmp_path, "fs2", "--receiver-coupling", "field_stop", "--fov", "20",
+             "--rx-jitter", "3")
+    assert all(y < x for x, y in zip(_col(a, "coupling_efficiency"), _col(b, "coupling_efficiency")))
+
+
+def test_bad_receiver_coupling_rejected(tle_file, tmp_path):
+    res = CliRunner().invoke(app, ["simulate", "--tle", str(tle_file), "-o", str(tmp_path / "x.csv"),
+                                   *BASE, "--receiver-coupling", "pinhole"])
+    assert res.exit_code != 0

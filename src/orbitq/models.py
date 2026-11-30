@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from enum import Enum
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -106,6 +107,16 @@ _BUILTIN_STATIONS: dict[str, GroundStation] = {
     "xinglong": GroundStation(
         name="Xinglong", latitude_deg=40.39587, longitude_deg=117.57746, altitude_m=890.0
     ),
+    # Micius entanglement-distribution stations (Yin et al. 2017, Science 356, 1140)
+    "delingha": GroundStation(
+        name="Delingha", latitude_deg=37.379008, longitude_deg=97.726947, altitude_m=3153.0
+    ),
+    "nanshan": GroundStation(
+        name="Nanshan", latitude_deg=43.475461, longitude_deg=87.176686, altitude_m=2028.0
+    ),
+    "lijiang": GroundStation(
+        name="Lijiang", latitude_deg=26.693931, longitude_deg=100.029319, altitude_m=3233.0
+    ),
 }
 
 
@@ -165,6 +176,13 @@ class SimulationConfig(BaseModel):
         default=True, description="Report the aperture-averaged (collected-power) scintillation index"
     )
     include_moon: bool = Field(default=True, description="Add scattered moonlight in AUTO weather")
+    receiver_coupling: Literal["none", "field_stop", "smf"] = Field(
+        default="none",
+        description="Turbulence-dependent loss after the pupil: field stop (FOV) or single-mode fibre",
+    )
+    rx_tracking_jitter_urad: float = Field(
+        default=0.0, ge=0.0, le=100.0, description="Residual receiver tracking error per axis (µrad)"
+    )
 
     @field_validator("start_time_utc")
     @classmethod
@@ -212,6 +230,7 @@ class PassResult(BaseModel):
     geometric_transmittance: float = Field(default=0.0, ge=0.0, le=1.0)
     atmospheric_transmittance: float = Field(default=0.0, ge=0.0, le=1.0)
     sun_elevation_deg: float | None = Field(default=None, ge=-90.0, le=90.0)
+    coupling_efficiency: float = Field(default=1.0, ge=0.0, le=1.0)
 
     @field_validator("time_utc")
     @classmethod

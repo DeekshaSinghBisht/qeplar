@@ -30,6 +30,7 @@ CSV_COLUMNS = [
     "geometric_transmittance",
     "atmospheric_transmittance",
     "sun_elevation_deg",
+    "coupling_efficiency",
 ]
 
 
@@ -76,6 +77,7 @@ def load_pass_csv(path: str | Path) -> list[PassResult]:
                     sun_elevation_deg=(
                         float(row["sun_elevation_deg"]) if row.get("sun_elevation_deg") else None
                     ),
+                    coupling_efficiency=float(row.get("coupling_efficiency") or 1.0),
                 )
             )
     return results

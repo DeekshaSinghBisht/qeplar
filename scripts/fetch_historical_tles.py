@@ -37,7 +37,15 @@ MICIUS_NIGHTS = [
     "2017-03-08", "2017-03-11", "2017-04-20", "2017-04-26", "2017-05-07", "2017-05-11",
     "2017-05-13", "2017-05-16", "2017-05-18", "2017-05-20", "2017-05-22",
 ]
-for d in MICIUS_NIGHTS:
+# Micius-Delingha nights in Yin et al. 2020, Extended Data Figs. 1-2 (~17-18 UTC passes)
+YIN_NIGHTS = [
+    "2016-12-07", "2016-12-09", "2016-12-12", "2016-12-13", "2016-12-17", "2016-12-22",
+    "2018-09-06", "2018-09-10", "2018-09-11", "2018-09-15", "2018-09-17", "2018-10-06",
+    "2018-10-22", "2019-04-14",
+    "2016-11-25",  # Delingha-Lijiang pass matching Yin et al. 2017 ranges
+    "2018-11-29",  # representative Delingha-Nanshan double-downlink geometry (Fig. 2a)
+]
+for d in MICIUS_NIGHTS + YIN_NIGHTS:
     t = datetime.fromisoformat(d).replace(tzinfo=timezone.utc) + timedelta(hours=15)
     EVENTS.append((f"micius_{d}", 41731, "16051A", t))
 

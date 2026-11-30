@@ -105,7 +105,7 @@ from orbitq.solar import (
     sun_elevation_deg,
 )
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 __all__ = [
     "MICIUS_2016",
     "MICIUS_2016_FITTED_EXTINCTION",
