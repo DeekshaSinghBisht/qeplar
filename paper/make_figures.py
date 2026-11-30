@@ -273,5 +273,65 @@ for name in ["canberra", "bhubaneswar", "matera", "graz", "tsinghua"]:
     })
 numbers["stations"] = rows
 
+
+# ----------------------------------------------------------------- v0.2: protocols, passes, QEC
+from orbitq import (
+    bbm92_key_rate,
+    bbm92_parameters,
+    decoy_bb84_key_rate,
+    find_passes,
+    inject_stim_schedule,
+    pass_protocol_stats,
+)
+
+
+def _gys_rate(L_km: float) -> float:
+    eta = 0.045 * 10 ** (-0.21 * L_km / 10)
+    return decoy_bb84_key_rate(eta, 1.0, 1.7e-6, mu=0.48, nu=0.05, intrinsic_error=0.033,
+                               reconciliation_efficiency=1.22, gate_window_s=1.0)
+
+
+lo, hi = 100.0, 200.0
+for _ in range(60):
+    mid = 0.5 * (lo + hi)
+    lo, hi = (mid, hi) if _gys_rate(mid) > 0 else (lo, mid)
+
+_kw = {"duration_s": 600, "step_s": 10, "start_time_utc": START, "min_elevation_deg": 10.0,
+       "weather": WeatherProfile.CLEAR_NIGHT}
+_a = simulate_pass(tle_lines=(L1, L2), station=STATION, **_kw)
+_b = simulate_pass(tle_lines=(L1, L2), station=get_builtin_station("graz"), **_kw)
+_eta67 = 10 ** (-3.35)
+_bbm = pass_protocol_stats(_a, "bbm92", 5.9e6, results_b=_b, intrinsic_error=0.01)
+protocols = {
+    "gys_max_distance_km": lo,
+    "bb84_key_bits": pass_protocol_stats(_a, "bb84")["total_key_bits"],
+    "decoy_key_bits": pass_protocol_stats(_a, "decoy", intrinsic_error=0.01)["total_key_bits"],
+    "bbm92_matera_graz_key_bits": _bbm["total_key_bits"],
+    "bbm92_common_steps": _bbm["n_steps"],
+    "micius67_coincidence_hz": bbm92_parameters(_eta67, _eta67, 5.9e6, 500, 500, intrinsic_error=0.03)["coincidence_hz"],
+    "micius67_qber": bbm92_parameters(_eta67, _eta67, 5.9e6, 500, 500, intrinsic_error=0.03)["qber"],
+    "micius67_key_bps": bbm92_key_rate(_eta67, _eta67, 5.9e6, 500, 500, intrinsic_error=0.03),
+}
+try:
+    import pymatching
+    import stim
+
+    qec = {}
+    for d in (3, 5, 7):
+        mem = stim.Circuit.generated("repetition_code:memory", distance=d, rounds=len(_a))
+        noisy = inject_stim_schedule(mem, _a, qubits=list(range(0, 2 * d - 1, 2)),
+                                     ticks_per_step=3, once_per_step=True)
+        m = pymatching.Matching.from_detector_error_model(noisy.detector_error_model(decompose_errors=True))
+        dets, obs = noisy.compile_detector_sampler(seed=7).sample(100_000, separate_observables=True)
+        qec[f"d{d}"] = float((m.decode_batch(dets)[:, 0] != obs[:, 0]).mean())
+    protocols["repetition_logical_error"] = qec
+except ImportError:
+    protocols["repetition_logical_error"] = "stim/pymatching not installed"
+_can = find_passes((L1, L2), get_builtin_station("canberra"), datetime(2024, 1, 1, tzinfo=timezone.utc),
+                   duration_s=3 * 86400)
+protocols["canberra_3day_passes"] = len(_can)
+protocols["canberra_3day_dark_passes"] = sum(p.is_dark for p in _can)
+numbers["protocols"] = protocols
+
 (OUT / "numbers.json").write_text(json.dumps(numbers, indent=2, default=float))
 print(json.dumps(numbers, indent=2, default=float))

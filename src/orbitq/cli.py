@@ -10,7 +10,7 @@ stations   list built-in ground stations
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import typer
@@ -18,7 +18,12 @@ from rich.console import Console
 from rich.table import Table
 
 from orbitq import __version__
-from orbitq.channel import bb84_secret_key_rate, pass_average_skr
+from orbitq.channel import (
+    bb84_secret_key_rate,
+    decoy_bb84_key_rate,
+    pass_average_skr,
+    pass_protocol_stats,
+)
 from orbitq.exporters import (
     export_qiskit_noise_model,
     export_stim_schedule,
@@ -26,10 +31,12 @@ from orbitq.exporters import (
     write_pass_csv,
 )
 from orbitq.models import (
+    PassResult,
     WeatherProfile,
     get_builtin_station,
     list_builtin_stations,
 )
+from orbitq.passes import find_passes
 from orbitq.propagation import load_tle_file, simulate_pass
 
 app = typer.Typer(
@@ -76,6 +83,66 @@ def stations():
     for s in list_builtin_stations():
         table.add_row(s.name, f"{s.latitude_deg:.2f}", f"{s.longitude_deg:.2f}", f"{s.altitude_m:.0f}")
     console.print(table)
+
+
+@app.command()
+def passes(
+    tle: str = typer.Option(..., "--tle", "-t", help="Path to TLE file"),
+    station: str = typer.Option("matera", "--station", "-s", help="Built-in station name"),
+    start: str | None = typer.Option(None, "--start", help="Search start, ISO 8601 (default: now)"),
+    days: float = typer.Option(1.0, "--days", min=0.001, max=30.0, help="Search length in days"),
+    min_elevation: float = typer.Option(10.0, "--min-elevation", min=0.0, max=89.0, help="Elevation mask (deg)"),
+    dark_only: bool = typer.Option(False, "--dark-only", help="Only passes with the sun below −12° throughout"),
+    output: str | None = typer.Option(None, "--output", "-o", help="Optional CSV of the pass list"),
+):
+    """Predict passes (rise, culmination, set) with solar illumination."""
+    try:
+        sta = get_builtin_station(station)
+    except KeyError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    if not Path(tle).exists():
+        raise typer.BadParameter(f"TLE file not found: {tle}")
+    lines = load_tle_file(tle)
+    start_dt = _parse_start(start)
+    found = find_passes(lines, sta, start_dt, duration_s=days * 86400.0, min_elevation_deg=min_elevation)
+    shown = [p for p in found if p.is_dark] if dark_only else found
+    title = f"{sta.name}: {len(shown)} {'dark ' if dark_only else ''}passes ≥ {min_elevation:g}° in {days:g} day(s)"
+    table = Table(title=title)
+    for col in ("#", "AOS (UTC)", "TCA", "LOS", "Max el.", "Dur.", "Sun", "Sky"):
+        table.add_column(col)
+    for i, p in enumerate(shown, 1):
+        short = {"astronomical": "astro", "nautical": "naut."}.get(p.illumination, p.illumination)
+        sky = short + ("*" if p.truncated else "")
+        style = "green" if p.is_dark else ("yellow" if p.sun_elevation_max_deg < 0 else "dim")
+        table.add_row(
+            str(i), p.aos_utc.strftime("%m-%d %H:%M:%S"), p.tca_utc.strftime("%H:%M:%S"),
+            p.los_utc.strftime("%H:%M:%S"), f"{p.max_elevation_deg:.1f}°", f"{p.duration_s:.0f} s",
+            f"{p.sun_elevation_max_deg:+.1f}°", f"[{style}]{sky}[/{style}]",
+        )
+    console.print(table)
+    n_dark = sum(p.is_dark for p in found)
+    console.print(f"{n_dark} of {len(found)} passes are dark (sun < −12°). * = clipped by the search window.")
+    if shown:
+        best = max(shown, key=lambda p: (p.is_dark, p.max_elevation_deg))
+        t0 = (best.aos_utc - timedelta(seconds=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        console.print(
+            f"Simulate the best pass: orbitq simulate --tle {tle} --station {station} "
+            f"--start {t0} --duration {best.duration_s + 60:.0f} --weather auto --output pass.csv"
+        )
+    if output:
+        import csv
+
+        out = Path(output)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with out.open("w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(["aos_utc", "tca_utc", "los_utc", "max_elevation_deg", "duration_s",
+                        "min_range_km", "sun_elevation_max_deg", "illumination", "is_dark", "truncated"])
+            for p in shown:
+                w.writerow([p.aos_utc.isoformat(), p.tca_utc.isoformat(), p.los_utc.isoformat(),
+                            f"{p.max_elevation_deg:.3f}", f"{p.duration_s:.1f}", f"{p.min_range_km:.3f}",
+                            f"{p.sun_elevation_max_deg:.3f}", p.illumination, p.is_dark, p.truncated])
+        console.print(f"[green]Wrote {len(shown)} passes → {output}[/green]")
 
 
 @app.command()
@@ -176,33 +243,74 @@ def export(
 
 @app.command()
 def benchmark(
-    input_csv: str = typer.Option(..., "--input", "-i", help="Input pass CSV"),
-    protocol: str = typer.Option("bb84", "--protocol", help="Protocol (only bb84 supported)"),
-    source_rate: float = typer.Option(1.0e8, "--source-rate", help="Source rate in Hz"),
+    input_csv: str = typer.Option(..., "--input", "-i", help="Input pass CSV (station A for bbm92)"),
+    protocol: str = typer.Option(
+        "bb84", "--protocol",
+        help="bb84 (ideal single photons) | decoy (weak-coherent-pulse decoy BB84) | bbm92 (dual downlink)",
+    ),
+    input_b: str | None = typer.Option(
+        None, "--input-b", help="Second station's pass CSV (bbm92 only; same start and step as --input)",
+    ),
+    source_rate: float | None = typer.Option(
+        None, "--source-rate", min=0.0,
+        help="Photon/pulse rate in Hz (default 1e8); pair rate for bbm92 (default 5.9e6)",
+    ),
     distance: float | None = typer.Option(
         None, "--distance", "-d", min=0.0,
         help="Maximum usable slant range in km; steps farther away are excluded",
     ),
     fading: bool = typer.Option(
         False, "--fading",
-        help="Also report the SKR averaged over log-normal scintillation (per-realisation processing)",
+        help="Also report the SKR averaged over log-normal scintillation (bb84 only; per-realisation processing)",
+    ),
+    mu: float = typer.Option(0.5, "--mu", min=0.0, help="Decoy: signal mean photon number"),
+    nu: float = typer.Option(0.1, "--nu", min=0.0, help="Decoy: weak-decoy mean photon number"),
+    intrinsic_error: float = typer.Option(
+        0.0, "--intrinsic-error", min=0.0, max=0.5, help="Optical misalignment error e_d",
+    ),
+    coincidence_window: float = typer.Option(
+        2.5e-9, "--coincidence-window", min=0.0, help="BBM92: coincidence window in s",
     ),
 ):
-    """Estimate BB84 secret-key rate over a pass CSV."""
-    if protocol.lower() != "bb84":
-        raise typer.BadParameter(f"Unsupported protocol {protocol!r} (only 'bb84' for now)")
-    if not Path(input_csv).exists():
-        raise typer.BadParameter(f"Input CSV not found: {input_csv}")
+    """Estimate the secret-key rate over a pass CSV (BB84, decoy BB84 or BBM92)."""
+    proto = protocol.lower()
+    if proto not in ("bb84", "decoy", "bbm92"):
+        raise typer.BadParameter(f"Unsupported protocol {protocol!r} (bb84 | decoy | bbm92)")
+    if fading and proto != "bb84":
+        raise typer.BadParameter("--fading is only implemented for --protocol bb84")
+    if proto == "decoy" and not 0.0 < nu < mu:
+        raise typer.BadParameter("decoy intensities must satisfy 0 < nu < mu")
+    if proto == "bbm92" and input_b is None:
+        raise typer.BadParameter("--protocol bbm92 needs --input-b (second station's CSV)")
+    for path in (input_csv, input_b):
+        if path is not None and not Path(path).exists():
+            raise typer.BadParameter(f"Input CSV not found: {path}")
+    rate = source_rate if source_rate is not None else (5.9e6 if proto == "bbm92" else 1.0e8)
+
     results = load_pass_csv(input_csv)
+    results_b = load_pass_csv(input_b) if input_b else None
     if distance is not None:
         n_all = len(results)
         results = [r for r in results if r.slant_range_km <= distance]
+        if results_b is not None:
+            results_b = [r for r in results_b if r.slant_range_km <= distance]
         console.print(f"Slant range ≤ {distance:g} km: {len(results)}/{n_all} steps usable")
         if not results:
             console.print("[yellow]No steps within the distance limit — SKR is zero.[/yellow]")
             raise typer.Exit(code=0)
-    stats = pass_average_skr(results, source_rate_hz=source_rate)
-    table = Table(title=f"BB84 benchmark ({len(results)} steps)")
+
+    kwargs: dict[str, float] = {"intrinsic_error": intrinsic_error}
+    if proto == "decoy":
+        kwargs.update(mu=mu, nu=nu)
+    if proto == "bbm92":
+        kwargs["coincidence_window_s"] = coincidence_window
+    stats = pass_protocol_stats(results, proto, rate, results_b=results_b, **kwargs)
+    if proto == "bbm92":
+        console.print(f"Common visibility: {stats['n_steps']} steps (A: {len(results)}, B: {len(results_b or [])})")
+
+    labels = {"bb84": "BB84 (single photons)", "decoy": f"Decoy BB84 (μ={mu:g}, ν={nu:g})",
+              "bbm92": "BBM92 dual downlink"}
+    table = Table(title=f"{labels[proto]} benchmark ({stats['n_steps']} steps)")
     table.add_column("Metric")
     table.add_column("Value")
     table.add_row("Mean SKR (Hz)", f"{stats['mean_skr_hz']:.4g}")
@@ -210,7 +318,7 @@ def benchmark(
     table.add_row("Total key bits (pass)", f"{stats['total_key_bits']:.4g}")
     table.add_row("Fraction with SKR > 0", f"{stats['positive_fraction']:.2%}")
     if fading:
-        fstats = pass_average_skr(results, source_rate_hz=source_rate, fading=True)
+        fstats = pass_average_skr(results, source_rate_hz=rate, fading=True)
         table.add_row("Mean SKR, fading-averaged (Hz)", f"{fstats['mean_skr_hz']:.4g}")
         table.add_row("Total key bits, fading-averaged", f"{fstats['total_key_bits']:.4g}")
     console.print(table)
@@ -219,12 +327,18 @@ def benchmark(
             "[dim]Fading-averaged SKR assumes each transmittance realisation is processed "
             "separately (needs η monitoring); the plain SKR is block processing.[/dim]"
         )
-    # Also show per-step SKR for the best step
-    best = max(results, key=lambda r: bb84_secret_key_rate(r.transmittance_eta, source_rate, r.background_rate_hz))
-    console.print(
-        f"Best step: {best.time_utc.isoformat()}  η={best.transmittance_eta:.3g}  "
-        f"elev={best.elevation_deg:.1f}°  R_bg={best.background_rate_hz:.3g} Hz"
-    )
+    if proto in ("bb84", "decoy"):
+        def step_rate(r: PassResult) -> float:
+            if proto == "decoy":
+                return decoy_bb84_key_rate(r.transmittance_eta, rate, r.background_rate_hz,
+                                           mu=mu, nu=nu, intrinsic_error=intrinsic_error)
+            return float(bb84_secret_key_rate(r.transmittance_eta, rate, r.background_rate_hz,
+                                              intrinsic_error=intrinsic_error))
+        best = max(results, key=step_rate)
+        console.print(
+            f"Best step: {best.time_utc.isoformat()}  η={best.transmittance_eta:.3g}  "
+            f"elev={best.elevation_deg:.1f}°  R_bg={best.background_rate_hz:.3g} Hz"
+        )
 
 
 if __name__ == "__main__":

@@ -281,3 +281,240 @@ def pass_average_skr(
         "positive_fraction": float(np.mean(skrs > 0.0)),
         "n_steps": len(results),
     }
+
+
+# ---------------------------------------------------------------------------
+# Decoy-state BB84 (weak coherent pulses)
+# ---------------------------------------------------------------------------
+
+def _h2(x: float) -> float:
+    """Binary entropy, safe at the boundaries."""
+    if x <= 0.0 or x >= 1.0:
+        return 0.0
+    return float(-x * math.log2(x) - (1.0 - x) * math.log2(1.0 - x))
+
+
+def background_yield_per_pulse(
+    background_rate_hz: float, pulse_rate_hz: float, gate_window_s: float | None = None
+) -> float:
+    """Background click probability per pulse slot, ``Y0 = 1 − exp(−R_bg·τ)``.
+
+    ``τ`` defaults to the full pulse period ``1/pulse_rate``, matching the
+    ungated assumption of :func:`depolarizing_probability`. Pass a detector
+    gate (e.g. 1 ns) to model time-filtered receivers.
+    """
+    tau = (1.0 / pulse_rate_hz) if gate_window_s is None else gate_window_s
+    return float(-math.expm1(-max(background_rate_hz, 0.0) * tau))
+
+
+def decoy_bb84_parameters(
+    transmittance_eta: float,
+    background_yield: float,
+    mu: float = 0.5,
+    nu: float = 0.1,
+    intrinsic_error: float = 0.0,
+) -> dict[str, float]:
+    """Simulated observables and single-photon bounds for vacuum + weak decoy BB84.
+
+    Follows Ma, Qi, Zhao & Lo, PRA 72, 012326 (2005). For intensity
+    ``λ ∈ {μ, ν}`` the expected gain and error are
+
+    ``Q_λ = Y0 + 1 − e^{−ηλ}``,  ``E_λ Q_λ = Y0/2 + e_d (1 − e^{−ηλ})``,
+
+    and the vacuum + weak-decoy bounds are
+
+    ``Y1 ≥ μ/(μν − ν²) [Q_ν e^ν − Q_μ e^μ ν²/μ² − (μ² − ν²)/μ² · Y0]``,
+    ``e1 ≤ (E_ν Q_ν e^ν − Y0/2) / (Y1 ν)``,  ``Q1 = Y1 μ e^{−μ}``.
+    """
+    if not 0.0 < nu < mu:
+        raise ValueError("decoy intensities must satisfy 0 < nu < mu")
+    eta = min(max(transmittance_eta, 0.0), 1.0)
+    y0 = min(max(background_yield, 0.0), 1.0)
+    e_d = intrinsic_error
+
+    def gain(lam: float) -> float:
+        return y0 + 1.0 - math.exp(-eta * lam)
+
+    def err_gain(lam: float) -> float:
+        return 0.5 * y0 + e_d * (1.0 - math.exp(-eta * lam))
+
+    q_mu, q_nu = gain(mu), gain(nu)
+    e_mu = err_gain(mu) / q_mu if q_mu > 0 else 0.5
+    y1_l = mu / (mu * nu - nu**2) * (
+        q_nu * math.exp(nu) - q_mu * math.exp(mu) * nu**2 / mu**2 - (mu**2 - nu**2) / mu**2 * y0
+    )
+    y1_l = max(y1_l, 0.0)
+    if y1_l > 0:
+        e1_u = min((err_gain(nu) * math.exp(nu) - 0.5 * y0) / (y1_l * nu), 0.5)
+        e1_u = max(e1_u, 0.0)
+    else:
+        e1_u = 0.5
+    return {
+        "Q_mu": q_mu, "E_mu": e_mu, "Q_nu": q_nu, "Y0": y0,
+        "Y1_L": y1_l, "e1_U": e1_u, "Q1_L": y1_l * mu * math.exp(-mu),
+    }
+
+
+def decoy_bb84_key_rate(
+    transmittance_eta: float,
+    pulse_rate_hz: float = 1.0e8,
+    background_rate_hz: float = 1000.0,
+    mu: float = 0.5,
+    nu: float = 0.1,
+    intrinsic_error: float = 0.0,
+    reconciliation_efficiency: float = 1.1,
+    gate_window_s: float | None = None,
+    sifting_factor: float = 0.5,
+) -> float:
+    """Asymptotic decoy-state BB84 key rate (bit/s) with weak coherent pulses.
+
+    GLLP / decoy formula (Ma et al. 2005):
+
+    ``R = s · R_pulse · max(0, Q1 [1 − h2(e1)] − f · Q_μ · h2(E_μ))``
+
+    using the lower bound on ``Q1`` and upper bound on ``e1`` from the
+    vacuum + weak decoy method (:func:`decoy_bb84_parameters`). Unlike
+    :func:`bb84_secret_key_rate`, which assumes an ideal single-photon
+    source, this models the attenuated-laser sources used in practice,
+    e.g. on Micius.
+    """
+    y0 = background_yield_per_pulse(background_rate_hz, pulse_rate_hz, gate_window_s)
+    p = decoy_bb84_parameters(transmittance_eta, y0, mu, nu, intrinsic_error)
+    per_pulse = p["Q1_L"] * (1.0 - _h2(p["e1_U"])) - reconciliation_efficiency * p["Q_mu"] * _h2(p["E_mu"])
+    return float(sifting_factor * pulse_rate_hz * max(per_pulse, 0.0))
+
+
+def optimal_decoy_mu(
+    transmittance_eta: float,
+    pulse_rate_hz: float = 1.0e8,
+    background_rate_hz: float = 1000.0,
+    nu: float = 0.1,
+    intrinsic_error: float = 0.0,
+    reconciliation_efficiency: float = 1.1,
+    gate_window_s: float | None = None,
+) -> tuple[float, float]:
+    """Signal intensity maximising the decoy key rate (grid search, μ ∈ (ν, 1.2]).
+
+    Returns ``(mu_opt, rate_bits_per_s)``.
+    """
+    best = (max(2 * nu, 0.5), 0.0)
+    for mu in np.linspace(nu + 0.02, 1.2, 60):
+        r = decoy_bb84_key_rate(
+            transmittance_eta, pulse_rate_hz, background_rate_hz, float(mu), nu,
+            intrinsic_error, reconciliation_efficiency, gate_window_s,
+        )
+        if r > best[1]:
+            best = (float(mu), r)
+    return best
+
+
+# ---------------------------------------------------------------------------
+# BBM92 entanglement-based QKD (dual downlink)
+# ---------------------------------------------------------------------------
+
+def bbm92_parameters(
+    eta_a: float,
+    eta_b: float,
+    pair_rate_hz: float = 5.9e6,
+    background_rate_a_hz: float = 1000.0,
+    background_rate_b_hz: float = 1000.0,
+    coincidence_window_s: float = 2.5e-9,
+    intrinsic_error: float = 0.0,
+) -> dict[str, float]:
+    """Coincidence and error rates for a satellite pair source feeding two stations.
+
+    * true coincidences ``C = R_pair η_A η_B``
+    * singles ``S_X = R_pair η_X + R_bg,X``
+    * accidental coincidences ``A = S_A S_B τ_c`` (includes multi-pair emission)
+    * QBER ``E = (e_d C + A/2) / (C + A)``
+    """
+    c = pair_rate_hz * max(eta_a, 0.0) * max(eta_b, 0.0)
+    s_a = pair_rate_hz * max(eta_a, 0.0) + max(background_rate_a_hz, 0.0)
+    s_b = pair_rate_hz * max(eta_b, 0.0) + max(background_rate_b_hz, 0.0)
+    acc = s_a * s_b * coincidence_window_s
+    total = c + acc
+    qber = (intrinsic_error * c + 0.5 * acc) / total if total > 0 else 0.5
+    return {"coincidence_hz": c, "accidental_hz": acc, "singles_a_hz": s_a,
+            "singles_b_hz": s_b, "qber": min(qber, 0.5)}
+
+
+def bbm92_key_rate(
+    eta_a: float,
+    eta_b: float,
+    pair_rate_hz: float = 5.9e6,
+    background_rate_a_hz: float = 1000.0,
+    background_rate_b_hz: float = 1000.0,
+    coincidence_window_s: float = 2.5e-9,
+    intrinsic_error: float = 0.0,
+    reconciliation_efficiency: float = 1.1,
+    sifting_factor: float = 0.5,
+) -> float:
+    """Asymptotic BBM92 key rate (bit/s) for a dual downlink.
+
+    ``R = s · (C + A) · max(0, 1 − f·h2(E) − h2(E))``, the entanglement-based
+    analogue of Shor–Preskill (Bennett, Brassard & Mermin 1992; Ma, Fung &
+    Lo, PRA 76, 012307 (2007)), with the source in the satellite and no
+    trust assumption on it.
+    """
+    p = bbm92_parameters(eta_a, eta_b, pair_rate_hz, background_rate_a_hz,
+                         background_rate_b_hz, coincidence_window_s, intrinsic_error)
+    h = _h2(p["qber"])
+    total = p["coincidence_hz"] + p["accidental_hz"]
+    return float(sifting_factor * total * max(1.0 - reconciliation_efficiency * h - h, 0.0))
+
+
+def join_dual_downlink(results_a: list, results_b: list) -> list[tuple]:
+    """Pair two stations' pass results by identical timestamps.
+
+    Returns ``[(time_utc, result_a, result_b), ...]`` for steps where both
+    stations see the satellite. Simulate both with the same start and step.
+    """
+    b_by_time = {r.time_utc: r for r in results_b}
+    return [(ra.time_utc, ra, b_by_time[ra.time_utc]) for ra in results_a if ra.time_utc in b_by_time]
+
+
+def pass_protocol_stats(
+    results: list,
+    protocol: str = "bb84",
+    source_rate_hz: float = 1.0e8,
+    results_b: list | None = None,
+    **kwargs: float,
+) -> dict:
+    """Pass-integrated key statistics for ``bb84`` (ideal single photons),
+    ``decoy`` (weak-coherent-pulse decoy BB84) or ``bbm92`` (dual downlink,
+    needs ``results_b``; ``source_rate_hz`` is then the pair rate).
+
+    Extra keyword arguments are forwarded to the per-step rate function.
+    """
+    protocol = protocol.lower()
+    if protocol == "bbm92":
+        if results_b is None:
+            raise ValueError("bbm92 needs results for a second station (results_b)")
+        joined = join_dual_downlink(results, results_b)
+        times = [t for t, _, _ in joined]
+        rates = [
+            bbm92_key_rate(ra.transmittance_eta, rb.transmittance_eta, source_rate_hz,
+                           ra.background_rate_hz, rb.background_rate_hz, **kwargs)
+            for _, ra, rb in joined
+        ]
+    elif protocol == "decoy":
+        times = [r.time_utc for r in results]
+        rates = [decoy_bb84_key_rate(r.transmittance_eta, source_rate_hz, r.background_rate_hz, **kwargs)
+                 for r in results]
+    elif protocol == "bb84":
+        times = [r.time_utc for r in results]
+        rates = [float(bb84_secret_key_rate(r.transmittance_eta, source_rate_hz, r.background_rate_hz, **kwargs))
+                 for r in results]
+    else:
+        raise ValueError(f"unknown protocol {protocol!r} (bb84 | decoy | bbm92)")
+    if not rates:
+        return {"protocol": protocol, "mean_skr_hz": 0.0, "max_skr_hz": 0.0,
+                "total_key_bits": 0.0, "positive_fraction": 0.0, "n_steps": 0}
+    arr = np.asarray(rates, dtype=float)
+    dt_s = (times[1] - times[0]).total_seconds() if len(times) >= 2 else 1.0
+    return {
+        "protocol": protocol,
+        "mean_skr_hz": float(arr.mean()), "max_skr_hz": float(arr.max()),
+        "total_key_bits": float(arr.sum() * dt_s),
+        "positive_fraction": float((arr > 0).mean()), "n_steps": len(arr),
+    }

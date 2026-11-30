@@ -1,7 +1,7 @@
 """Tests for CSV / Qiskit / Stim exporters."""
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -9,6 +9,7 @@ from orbitq.exporters import (
     CSV_COLUMNS,
     export_qiskit_noise_model,
     export_stim_schedule,
+    inject_stim_schedule,
     load_pass_csv,
     qiskit_noise_model_dict,
     results_to_dicts,
@@ -199,3 +200,112 @@ def test_csv_legacy_without_sun_column(tmp_path, sample_results):
     p.write_text(legacy)
     loaded = load_pass_csv(p)
     assert loaded[0].sun_elevation_deg is None
+
+
+class TestStimInjection:
+    """inject_stim_schedule: replay the pass noise inside user Stim circuits."""
+
+    @staticmethod
+    def _flat(p_values):
+        from orbitq.models import PassResult
+
+        t0 = datetime(2024, 1, 1, tzinfo=timezone.utc)
+        return [PassResult(time_utc=t0 + timedelta(seconds=10 * i), elevation_deg=45.0, azimuth_deg=0.0,
+                           slant_range_km=800.0, transmittance_eta=1e-3, background_rate_hz=500.0,
+                           depolarizing_prob=p) for i, p in enumerate(p_values)]
+
+    @pytest.mark.parametrize("d,rounds,p", [(3, 3, 0.04), (5, 6, 0.04), (7, 10, 0.01)])
+    def test_matches_stim_round_noise(self, d, rounds, p):
+        """Constant schedule == Stim's own before_round_data_depolarization."""
+        stim = pytest.importorskip("stim")
+        base = stim.Circuit.generated("repetition_code:memory", distance=d, rounds=rounds)
+        injected = inject_stim_schedule(base, self._flat([p] * rounds), qubits=list(range(0, 2 * d - 1, 2)),
+                                        ticks_per_step=3, once_per_step=True)
+        ref = stim.Circuit.generated("repetition_code:memory", distance=d, rounds=rounds,
+                                     before_round_data_depolarization=0.75 * p)
+
+        def errors(c):
+            return sorted((round(i.args_copy()[0], 12), str(i.targets_copy()))
+                          for i in c.detector_error_model().flattened() if i.type == "error")
+
+        assert errors(injected) == errors(ref)
+
+    def test_time_varying_probabilities_in_order(self):
+        stim = pytest.importorskip("stim")
+        base = stim.Circuit("H 0\nTICK\nH 0\nTICK\nH 0\nTICK\nM 0")
+        out = inject_stim_schedule(base, self._flat([0.1, 0.2, 0.4]), qubits=[0])
+        probs = [i.gate_args_copy()[0] for i in out if i.name == "DEPOLARIZE1"]
+        assert probs == pytest.approx([0.075, 0.15, 0.3])
+
+    def test_input_not_modified(self):
+        stim = pytest.importorskip("stim")
+        base = stim.Circuit("H 0\nTICK\nM 0")
+        before = str(base)
+        inject_stim_schedule(base, self._flat([0.1]), qubits=[0])
+        assert str(base) == before
+
+    def test_exhausted_modes(self):
+        stim = pytest.importorskip("stim")
+        base = stim.Circuit("TICK\n" * 4 + "M 0")
+        res = self._flat([0.1, 0.2])
+        with pytest.raises(ValueError, match="pass steps"):
+            inject_stim_schedule(base, res, qubits=[0])
+
+        def probs(mode):
+            return [i.gate_args_copy()[0] for i in inject_stim_schedule(base, res, qubits=[0], on_exhausted=mode)
+                    if i.name == "DEPOLARIZE1"]
+
+        assert probs("hold") == pytest.approx([0.075, 0.15, 0.15, 0.15])
+        assert probs("cycle") == pytest.approx([0.075, 0.15, 0.075, 0.15])
+
+    def test_scale_and_clip(self):
+        stim = pytest.importorskip("stim")
+        out = inject_stim_schedule(stim.Circuit("TICK\nM 0"), self._flat([0.5]), qubits=[0], scale=10.0)
+        assert [i.gate_args_copy()[0] for i in out if i.name == "DEPOLARIZE1"] == [0.75]
+
+    def test_zero_noise_steps_skipped(self):
+        stim = pytest.importorskip("stim")
+        out = inject_stim_schedule(stim.Circuit("TICK\nTICK\nM 0"), self._flat([0.0, 0.1]), qubits=[0])
+        assert str(out).count("DEPOLARIZE1") == 1
+
+    def test_more_noise_more_logical_errors(self, pass_results):
+        """A real pass degrades a distance-3 memory more than a quiet link does."""
+        stim = pytest.importorskip("stim")
+        rounds = len(pass_results)
+        base = stim.Circuit.generated("repetition_code:memory", distance=3, rounds=rounds)
+        noisy = inject_stim_schedule(base, pass_results, qubits=[0, 2, 4], ticks_per_step=3,
+                                     once_per_step=True, scale=20.0)
+        sampler = noisy.compile_detector_sampler(seed=1)
+        dets, _obs = sampler.sample(2000, separate_observables=True)
+        assert dets.any()  # noise actually flips detectors
+        assert noisy.detector_error_model() is not None
+
+    def test_logical_error_falls_with_distance(self, pass_results):
+        """Decoded repetition-code memory over a real pass: d=5 beats d=3."""
+        stim = pytest.importorskip("stim")
+        pymatching = pytest.importorskip("pymatching")
+        rates = []
+        for d in (3, 5):
+            base = stim.Circuit.generated("repetition_code:memory", distance=d, rounds=len(pass_results))
+            noisy = inject_stim_schedule(base, pass_results, qubits=list(range(0, 2 * d - 1, 2)),
+                                         ticks_per_step=3, once_per_step=True, scale=3.0)
+            m = pymatching.Matching.from_detector_error_model(noisy.detector_error_model(decompose_errors=True))
+            dets, obs = noisy.compile_detector_sampler(seed=3).sample(20_000, separate_observables=True)
+            rates.append((m.decode_batch(dets)[:, 0] != obs[:, 0]).mean())
+        assert rates[0] > 0.0
+        assert rates[1] < rates[0]
+
+    @pytest.mark.parametrize("kwargs,msg", [
+        ({"ticks_per_step": 0}, "ticks_per_step"), ({"on_exhausted": "wrap"}, "on_exhausted"),
+        ({"qubits": []}, "qubits"), ({"scale": -1.0}, "scale"),
+    ])
+    def test_validation(self, kwargs, msg):
+        stim = pytest.importorskip("stim")
+        args = {"qubits": [0], **kwargs}
+        with pytest.raises(ValueError, match=msg):
+            inject_stim_schedule(stim.Circuit("TICK"), self._flat([0.1]), **args)
+
+    def test_empty_pass_raises(self):
+        stim = pytest.importorskip("stim")
+        with pytest.raises(ValueError, match="empty"):
+            inject_stim_schedule(stim.Circuit("TICK"), [], qubits=[0])

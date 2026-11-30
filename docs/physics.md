@@ -221,6 +221,98 @@ assumes **each transmittance realisation is processed separately**
 the whole block at once gives back $SKR(\bar\eta)$, because the detected
 signal counts are linear in η. `orbitq benchmark --fading` reports both.
 
+## 9. Pass prediction
+
+`passes.find_passes` scans the interval on a coarse grid (30 s by default)
+for sign changes of $E(t) - E_{mask}$. It then refines each acquisition
+(AOS) and loss of signal (LOS) by bisection, and finds the time of closest
+approach (TCA, maximum elevation) by golden-section search. All three are
+found to within 0.1 s. The tests check that the elevation at AOS and LOS
+equals the mask to within 0.05°, and that a 1 s brute-force scan finds the
+same passes and peak elevations. A pass shorter than the coarse step can be
+missed; for LEO with masks ≥ 10° this does not happen at 30 s.
+
+Each window carries the highest solar elevation at AOS, TCA and LOS and the
+corresponding sky class (§6b). `is_dark` means the sun stays below −12°
+(nautical night), `is_astronomically_dark` below −18°. Windows cut by the
+start or end of the search interval are flagged `truncated`. The CLI
+`orbitq passes --dark-only` lists only the usable night passes, so you can
+pick the start time for `orbitq simulate`.
+
+## 10. Decoy-state BB84 with weak coherent pulses
+
+Real satellite QKD sources are attenuated lasers, not single-photon
+sources. §8 is the ideal-source upper bound. With Poissonian photon number
+$n$ at mean $\lambda$, multi-photon pulses are open to photon-number
+splitting, and the GLLP rate [12] keeps only the single-photon part:
+
+$$R = s\,R_{pulse}\,\big\{Q_1[1-h_2(e_1)] - f\,Q_\mu h_2(E_\mu)\big\}.$$
+
+The decoy method [11, 13] estimates $Q_1$ and $e_1$ by sending random
+intensities $\mu$ (signal), $\nu<\mu$ (weak decoy) and vacuum. OrbitQ
+simulates the expected observables
+
+$$Q_\lambda = Y_0 + 1 - e^{-\eta\lambda},\qquad
+E_\lambda Q_\lambda = \tfrac12 Y_0 + e_d\,(1-e^{-\eta\lambda})$$
+
+and applies the vacuum + weak-decoy bounds of Ma et al. [11]:
+
+$$Y_1 \ge Y_1^L = \frac{\mu}{\mu\nu-\nu^2}\Big[Q_\nu e^{\nu} - Q_\mu e^{\mu}\frac{\nu^2}{\mu^2}
+ - \frac{\mu^2-\nu^2}{\mu^2}Y_0\Big],\qquad
+e_1 \le \frac{E_\nu Q_\nu e^{\nu} - Y_0/2}{Y_1^L\,\nu},\qquad Q_1 = Y_1^L\mu e^{-\mu}.$$
+
+The background yield per pulse is the Poisson probability of at least one
+dark or background click in the detection gate,
+$Y_0 = 1 - e^{-R_{bg}\tau_g}$, with $\tau_g = 1/R_{pulse}$ by default.
+
+**Validation.** With the GYS fibre parameters of [11] ($\eta_{Bob}=4.5\%$,
+$\alpha=0.21$ dB/km, $Y_0=1.7\times10^{-6}$, $e_d=3.3\%$, $f=1.22$,
+$\mu=0.48$, $\nu=0.05$), OrbitQ's maximum distance is 140.6 km. The paper
+reports 140.55 km (unit test). A property test checks $Y_1^L \le
+\eta + Y_0 - \eta Y_0$ (the true value) over random $\eta, Y_0$.
+`optimal_decoy_mu` grid-searches $\mu$ for a given link.
+Functions: `decoy_bb84_parameters`, `decoy_bb84_key_rate`; CLI:
+`orbitq benchmark --protocol decoy --mu 0.5 --nu 0.1`.
+
+## 11. Entanglement distribution: BBM92 dual downlink
+
+A satellite source emitting polarisation-entangled pairs at $R_{pair}$
+sends one photon to each of two ground stations A and B, as in Micius
+[3, 14]. BBM92 [15] distils a key from the coincidences. OrbitQ uses the
+standard accidental-coincidence model (simplified from [16]):
+
+$$C = R_{pair}\eta_A\eta_B,\qquad S_X = R_{pair}\eta_X + R_{bg,X},\qquad
+A = S_A S_B\,\tau_c,$$
+
+$$E = \frac{e_d C + A/2}{C + A},\qquad
+R = s\,(C+A)\,\big[1 - (1+f)\,h_2(E)\big].$$
+
+$A$ includes multi-pair emission ($R_{pair}^2\eta_A\eta_B\tau_c$), so the
+QBER grows with the pair rate even without background. The rate scales as
+$\eta_A\eta_B$, so the total loss is the *sum* of the two downlink losses
+in dB. `join_dual_downlink` pairs the two stations' time series by
+timestamp, and only steps where both see the satellite count. With a
+total two-downlink loss of ≈67 dB, as in the 1120 km Micius experiment
+[14], the model gives ≈1.2 coincidences/s, QBER ≈4 % (with $e_d = 3\%$,
+500 Hz background per station) and an asymptotic key of ≈0.3 bit/s. The
+experiment reports a finite-key rate of 0.12 bit/s, which is
+consistent: finite-size effects reduce the rate further. Functions: `bbm92_parameters`,
+`bbm92_key_rate`, `pass_protocol_stats(…, "bbm92", results_b=…)`; CLI:
+`orbitq benchmark --protocol bbm92 -i a.csv --input-b b.csv`.
+
+## 12. Replaying the pass inside Stim circuits
+
+`exporters.inject_stim_schedule` puts the time-varying channel into any
+Stim [17] circuit. After the $k$-th `TICK` it appends
+`DEPOLARIZE1(¾·p_err[k // ticks_per_step])` on the chosen qubits. The ¾
+factor is the same convention as §7. With `once_per_step=True` and
+`ticks_per_step` equal to the ticks per QEC round, a constant schedule
+yields exactly the same detector error model as Stim's built-in
+`before_round_data_depolarization` (unit-tested for $d = 3, 5, 7$). A
+real pass, with $p_{err}$ from 0.09 % at zenith to 1.9 % at the mask,
+gives an inhomogeneous noise history that decoders such as PyMatching can
+process directly (`examples/demo.py`).
+
 ## References
 
 [1] D. S. Vallado, *Fundamentals of Astrodynamics and Applications*,
@@ -267,3 +359,26 @@ signal counts are linear in η. `orbitq benchmark --fading` reports both.
     *Phys. Rev. Lett.* **108**, 220501 (2012); D. Vasylyev, A. A. Semenov &
     W. Vogel, "Atmospheric quantum channels with weak and strong
     turbulence," *Phys. Rev. Lett.* **117**, 090501 (2016).
+
+[11] X. Ma, B. Qi, Y. Zhao & H.-K. Lo, "Practical decoy state for quantum
+     key distribution," *Phys. Rev. A* **72**, 012326 (2005).
+
+[12] D. Gottesman, H.-K. Lo, N. Lütkenhaus & J. Preskill, "Security of
+     quantum key distribution with imperfect devices," *Quantum Inf.
+     Comput.* **4**, 325 (2004).
+
+[13] H.-K. Lo, X. Ma & K. Chen, "Decoy state quantum key distribution,"
+     *Phys. Rev. Lett.* **94**, 230504 (2005).
+
+[14] J. Yin, Y.-H. Li, S.-K. Liao, et al., "Entanglement-based secure
+     quantum cryptography over 1,120 kilometres," *Nature* **582**,
+     501–505 (2020).
+
+[15] C. H. Bennett, G. Brassard & N. D. Mermin, "Quantum cryptography
+     without Bell's theorem," *Phys. Rev. Lett.* **68**, 557 (1992).
+
+[16] X. Ma, C.-H. F. Fung & H.-K. Lo, "Quantum key distribution with
+     entangled photon sources," *Phys. Rev. A* **76**, 012307 (2007).
+
+[17] C. Gidney, "Stim: a fast stabilizer circuit simulator," *Quantum*
+     **5**, 497 (2021).

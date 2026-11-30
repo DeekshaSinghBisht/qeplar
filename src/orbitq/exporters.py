@@ -300,3 +300,84 @@ def export_stim_schedule(
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     return path
+
+
+def inject_stim_schedule(
+    circuit: Any,
+    results: list[PassResult],
+    qubits: list[int],
+    ticks_per_step: int = 1,
+    scale: float = 1.0,
+    on_exhausted: str = "error",
+    once_per_step: bool = False,
+) -> Any:
+    """Insert the pass's time-varying depolarizing noise into a Stim circuit.
+
+    After the ``k``-th ``TICK`` of the (flattened) circuit, a
+    ``DEPOLARIZE1(0.75 · scale · p_err[k // ticks_per_step])`` instruction
+    is applied to ``qubits``. This replays the satellite channel round by
+    round inside an arbitrary experiment, e.g. a QEC memory whose qubits
+    are refreshed over the link each round.
+
+    Parameters
+    ----------
+    circuit:
+        A ``stim.Circuit``. ``REPEAT`` blocks are flattened first.
+    qubits:
+        Qubit indices that receive the channel noise.
+    ticks_per_step:
+        Number of circuit ``TICK``s that share one pass time step.
+    scale:
+        Multiplier on ``p_err`` (e.g. to convert per-pass to per-round noise).
+    on_exhausted:
+        ``"error"`` (default) raises if the circuit has more steps than the
+        pass; ``"hold"`` keeps the last value; ``"cycle"`` wraps around.
+    once_per_step:
+        Apply noise only at the first ``TICK`` of each step instead of after
+        every ``TICK``. With ``ticks_per_step`` equal to the ticks per QEC
+        round this reproduces Stim's ``before_round_data_depolarization``
+        placement, one noise layer per round.
+
+    Returns
+    -------
+    stim.Circuit
+        A new circuit; the input is not modified.
+    """
+    try:
+        import stim
+    except ImportError as exc:  # pragma: no cover - optional dependency
+        raise ImportError("stim is required: pip install 'orbitq[stim]'") from exc
+    if not results:
+        raise ValueError("Cannot inject an empty pass")
+    if ticks_per_step < 1:
+        raise ValueError("ticks_per_step must be >= 1")
+    if on_exhausted not in ("error", "hold", "cycle"):
+        raise ValueError("on_exhausted must be 'error', 'hold' or 'cycle'")
+    if not qubits:
+        raise ValueError("qubits must be non-empty")
+    if scale < 0:
+        raise ValueError("scale must be non-negative")
+
+    p_steps = [min(max(r.depolarizing_prob, 0.0), 1.0) for r in results]
+    out = stim.Circuit()
+    tick = 0
+    for inst in circuit.flattened():
+        out.append(inst)
+        if inst.name != "TICK":
+            continue
+        step = tick // ticks_per_step
+        first_tick_of_step = tick % ticks_per_step == 0
+        tick += 1
+        if once_per_step and not first_tick_of_step:
+            continue
+        if step >= len(p_steps):
+            if on_exhausted == "error":
+                raise ValueError(
+                    f"circuit needs more than {len(p_steps)} pass steps "
+                    f"(ticks_per_step={ticks_per_step}); use on_exhausted='hold' or 'cycle'"
+                )
+            step = len(p_steps) - 1 if on_exhausted == "hold" else step % len(p_steps)
+        p = min(STIM_FULL_DEPOLARIZATION * scale * p_steps[step], STIM_FULL_DEPOLARIZATION)
+        if p > 0:
+            out.append("DEPOLARIZE1", qubits, p)
+    return out

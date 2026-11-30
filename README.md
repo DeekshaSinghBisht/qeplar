@@ -31,13 +31,16 @@ Requires Python 3.10+.
 ## Quickstart (CLI)
 
 ```bash
+# 0. Find passes (AOS / TCA / LOS) and which of them are dark
+orbitq passes --tle iss.tle --station canberra --start 2024-01-01T00:00:00Z --days 3 --dark-only
+
 # 1. Simulate a 10-minute pass of the ISS over Matera
 #    (examples/iss.tle; this start time catches an 89°-elevation overhead pass)
 orbitq simulate --tle iss.tle --station matera --duration 600 \
     --start 2024-01-01T15:07:00Z --output pass_data.csv
 
 # 2. Export the pass as a Qiskit NoiseModel
-orbitq export --input pass_data.csv --format qiskit --output ibm_noise_model.json
+orbitq export --input pass_data.csv --format qiskit --output noise_model.json
 
 # 3. Estimate the BB84 secret-key rate (only steps within 500 km slant range)
 orbitq benchmark --protocol bb84 --input pass_data.csv --distance 500
@@ -45,6 +48,27 @@ orbitq benchmark --protocol bb84 --input pass_data.csv --distance 500
 # Stim schedule instead of Qiskit
 orbitq export --input pass_data.csv --format stim --output schedule.stim
 ```
+
+### Protocols: ideal BB84, decoy-state BB84, BBM92
+
+`benchmark` handles three key-distribution protocols:
+
+```bash
+# Ideal single-photon BB84 (upper bound; default)
+orbitq benchmark -i pass_data.csv --protocol bb84
+# Weak-coherent-pulse decoy BB84 (Ma et al. 2005), as flown on Micius
+orbitq benchmark -i pass_data.csv --protocol decoy --mu 0.5 --nu 0.1 --intrinsic-error 0.01
+# Entanglement-based BBM92: satellite pair source feeding two stations at once
+orbitq simulate --tle iss.tle --station graz --duration 600 --start 2024-01-01T15:07:00Z -o graz.csv
+orbitq benchmark -i pass_data.csv --input-b graz.csv --protocol bbm92
+```
+
+On the Matera overhead pass with `clear_night` (a what-if; see below), the
+results are about 8.5 × 10⁷ key bits for ideal BB84 and 1.9 × 10⁷ for decoy BB84
+($e_d$ = 1 %). BBM92 to Matera and Graz together gives about 10⁴ bits, because the
+two downlink losses add in dB. The decoy implementation reproduces the
+140.6 km maximum distance of Ma et al.'s GYS benchmark (the paper reports
+140.55 km).
 
 `simulate` keeps only above-horizon steps by default (`--min-elevation 0`);
 use `--min-elevation 10` for a typical operational mask or `-90` to keep everything.
@@ -105,6 +129,18 @@ write_pass_csv(results, "pass_data.csv")
 print(results[0].transmittance_eta)  # quantum channel transmittance
 ```
 
+Pass prediction and protocol comparison:
+
+```python
+from datetime import datetime, timezone
+from orbitq import find_passes, pass_protocol_stats
+
+for p in find_passes((line1, line2), station, datetime(2024, 1, 1, tzinfo=timezone.utc), duration_s=86400):
+    print(p.tca_utc, f"{p.max_elevation_deg:.1f}°", p.illumination, "dark" if p.is_dark else "")
+
+pass_protocol_stats(results, "decoy", mu=0.5, nu=0.1)["total_key_bits"]
+```
+
 Export to Qiskit / Stim:
 
 ```python
@@ -112,6 +148,20 @@ from orbitq import export_qiskit_noise_model, export_stim_schedule
 
 export_qiskit_noise_model(results, path="noise_model.json")
 export_stim_schedule(results, path="schedule.stim")
+```
+
+Replay the pass inside your own Stim experiment. Here each 10 s step is one
+round of a repetition-code memory, and the data qubits are depolarized with the
+link's $p_{err}$ that round:
+
+```python
+import stim
+from orbitq import inject_stim_schedule
+
+memory = stim.Circuit.generated("repetition_code:memory", distance=5, rounds=len(results))
+noisy = inject_stim_schedule(memory, results, qubits=[0, 2, 4, 6, 8],
+                             ticks_per_step=3, once_per_step=True)
+# decode with PyMatching: see examples/demo.py (d=3: 1.5e-3, d=5: 4e-5 logical error)
 ```
 
 ## Physics summary
@@ -124,6 +174,8 @@ export_stim_schedule(results, path="schedule.stim")
 | Turbulence | Hufnagel–Valley $C_n^2(h)$ → Fried parameter $r_0$; downlink Rytov variance → scintillation $\sigma_I^2$ (weak-to-strong) |
 | Illumination | NOAA/Meeus solar position → twilight-aware sky background (`--weather auto`) |
 | Quantum map | $p_{err} = R_{bg}/(R_{src}\eta + R_{bg})$, QBER $= p/2$, BB84 SKR (Shor–Preskill), optional log-normal fading average |
+| Protocols | Ideal BB84; vacuum + weak decoy BB84 (GLLP, Ma et al. 2005); BBM92 dual downlink with accidental coincidences |
+| Passes | Coarse scan + bisection (AOS/LOS) + golden section (TCA), 0.1 s; solar illumination per pass |
 
 Full derivations and citations: [`docs/physics.md`](docs/physics.md).
 
@@ -134,13 +186,16 @@ Full derivations and citations: [`docs/physics.md`](docs/physics.md).
   legacy `qiskit.providers.aer` path).
 * **Stim:** `DEPOLARIZE1(0.75 * p_err) q` + `TICK` per time step. Stim's
   `p = 3/4` is full randomisation, so this matches OrbitQ's `p_err` exactly.
-  The output parses with `stim.Circuit(...)` and can be spliced into
-  memory-experiment circuits.
+  The output parses with `stim.Circuit(...)`. `inject_stim_schedule` inserts
+  the schedule into existing circuits. With a constant schedule its
+  detector error model is identical to Stim's `before_round_data_depolarization`
+  (unit-tested).
 
 ## Tutorials
 
 * `docs/examples/01_simulating_a_leo_pass.ipynb`: link budget across one pass
 * `docs/examples/02_comparing_ground_stations.ipynb`: station and weather comparison
+* `docs/examples/03_protocols_passes_and_qec.ipynb`: dark-pass planning, decoy BB84 and BBM92, and a decoded QEC memory over a pass
 * `examples/demo.py`: a script that runs every step from TLE to the exports
 
 ## Validation & software paper
@@ -156,15 +211,19 @@ the LaTeX source compiles with `tectonic paper/orbitq.tex`.
 | Solar elevation vs JPL DE421 | 0.005° |
 | Stim / Qiskit Aer exports vs closed form | ≤ 2.0σ / ≤ 0.8σ (10⁵ shots per point) |
 | Fried parameter, 500 nm zenith | 6.2 cm (HV-5/7 benchmark ≈ 5 cm) |
+| Decoy BB84, GYS benchmark (Ma et al. 2005) | max distance 140.6 km (paper: 140.55 km) |
+| BBM92, Micius-like 67 dB dual downlink | 1.2 coincidences/s, QBER 4 %, 0.3 bit/s asymptotic (experiment: 0.12 bit/s finite-key) |
+| Pass predictor vs 1 s brute-force scan | same passes, peak elevation within 0.05° |
 
-## Known limitations (v0.1)
+## Known limitations
 
 * The background rate is a scaled reference model, not a radiative-transfer
   computation. Moonlight and the sun–satellite angle are not modelled.
 * Fading uses the point-receiver scintillation index (no aperture averaging),
   which is conservative for metre-class telescopes. Beam wander and
   pointing jitter are not modelled.
-* The SKR is asymptotic Shor–Preskill BB84 (no finite-key or decoy-state analysis).
+* All key rates are asymptotic (no finite-key analysis). The BBM92 model ignores
+  detector dead time and assumes the source is in the satellite (no ground-to-satellite link).
 * SGP4 accuracy degrades over days to weeks away from the TLE epoch, so use fresh
   TLEs from CelesTrak.
 
@@ -172,14 +231,15 @@ the LaTeX source compiles with `tectonic paper/orbitq.tex`.
 
 ```text
 src/orbitq/
-├── cli.py          # Typer CLI (simulate / export / benchmark / stations)
+├── cli.py          # Typer CLI (simulate / passes / export / benchmark / stations)
 ├── models.py       # Pydantic models (Station, Config, PassResult)
 ├── propagation.py  # SGP4 orbital math + pass geometry
 ├── atmosphere.py   # Turbulence & attenuation models
-├── channel.py      # Quantum parameter mapping (eta, p_err, SKR)
-├── exporters.py    # CSV / Qiskit / Stim export
+├── channel.py      # Quantum mapping (eta, p_err) + BB84 / decoy / BBM92 key rates
+├── exporters.py    # CSV / Qiskit / Stim export + Stim circuit injection
+├── passes.py       # Pass prediction (AOS / TCA / LOS, illumination)
 └── solar.py        # Solar position & twilight sky background
-tests/              # 170 unit, property & integration tests
+tests/              # 245 unit, property & integration tests
 docs/physics.md     # Equations & literature citations
 ```
 

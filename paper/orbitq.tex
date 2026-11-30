@@ -31,9 +31,10 @@ and produces the time-dependent transmittance $\eta(t)$, background photon rate
 and equivalent depolarizing probability of the downlink. The pipeline combines
 SGP4 propagation, Gaussian-beam geometric loss, Beer--Lambert extinction,
 Hufnagel--Valley turbulence (Fried parameter and downlink scintillation),
-solar-position-aware sky background and an asymptotic BB84 key-rate model with
-optional log-normal fading. Results are exported as CSV time series, Qiskit Aer
-noise models and Stim noise schedules. We validate the geometry against Skyfield
+solar-position-aware sky background, a pass predictor, and asymptotic key-rate
+models for ideal and decoy-state BB84 (with optional log-normal fading) and for
+BBM92 entanglement distribution to two stations. Results are exported as CSV time series, Qiskit Aer
+noise models and Stim noise schedules that can be injected into QEC circuits. We validate the geometry against Skyfield
 (\SI{0.0004}{\degree} elevation, \SI{2.5}{m} range agreement), the solar model against
 the JPL DE421 ephemeris (\SI{0.005}{\degree}), and both simulator exporters
 statistically against closed-form predictions. A case study shows that
@@ -75,25 +76,27 @@ The library is organised as a linear pipeline of pure, separately tested
 modules (Fig.~\ref{fig:pass} shows its output for one pass):
 \texttt{propagation} (SGP4, frames, pass geometry) $\rightarrow$
 \texttt{atmosphere} (loss and turbulence) $\rightarrow$
-\texttt{solar} (illumination) $\rightarrow$
+\texttt{solar} and \texttt{passes} (illumination, pass windows) $\rightarrow$
 \texttt{channel} (quantum mapping, key rates) $\rightarrow$
 \texttt{exporters} (CSV, Qiskit, Stim). The \texttt{models} module defines
-validated configuration and result schemas, and \texttt{cli} exposes four
+validated configuration and result schemas, and \texttt{cli} exposes five
 Typer commands:
 
 \begin{lstlisting}
+orbitq passes --tle iss.tle --station canberra \
+    --days 3 --dark-only
 orbitq simulate --tle iss.tle --station matera \
     --duration 600 --weather auto --output pass.csv
 orbitq export -i pass.csv --format qiskit -o noise.json
 orbitq export -i pass.csv --format stim   -o pass.stim
-orbitq benchmark -i pass.csv --protocol bb84 --fading
+orbitq benchmark -i pass.csv --protocol decoy
 \end{lstlisting}
 
 \noindent The equivalent Python API returns a list of \texttt{PassResult}
 records (13 fields per time step, including elevation, slant range, Doppler
 shift, $\eta$, $R_{bg}$, $p_{err}$, $r_0$, $\sigma_I^2$ and the solar elevation).
 Core dependencies are limited to NumPy, \texttt{sgp4}, Pydantic, Typer and Rich;
-Qiskit, Stim and Skyfield are optional extras. The test suite (173 unit,
+Qiskit, Stim and Skyfield are optional extras. The test suite (245 unit,
 property-based~\cite{hypothesis} and integration tests) runs in CI on
 Python~3.10--3.13 together with \texttt{ruff} and \texttt{mypy}.
 
@@ -149,6 +152,17 @@ with Vasylyev \emph{et al.}~\cite{vasylyev2016}. This benefit assumes each
 fading realisation is processed separately; block processing recovers
 $R(\bar\eta)$, and OrbitQ reports both figures.
 
+\textbf{Practical protocols.} The ideal-source rate above is an upper bound.
+For attenuated-laser sources OrbitQ implements vacuum\,+\,weak decoy-state BB84
+with the GLLP rate and the analytic bounds of Ma \emph{et al.}~\cite{ma2005}, and
+for a satellite pair source the BBM92~\cite{bbm92} dual downlink with
+coincidences $C=R_{pair}\eta_A\eta_B$ and accidentals $S_AS_B\tau_c$
+(multi-pair emission included). The two stations' time series are joined by
+timestamp. A pass predictor finds AOS/LOS by bisection and the culmination by
+golden-section search (\SI{0.1}{s}) and flags passes with the sun below
+\SI{-12}{\degree}. Finally, \texttt{inject\_stim\_schedule} inserts the per-step
+noise into arbitrary Stim circuits, such as QEC memories, one round per time step.
+
 % ---------------------------------------------------------------------------
 \section{Validation}
 
@@ -183,6 +197,10 @@ Stim schedule & $p_{err}/2$ (binomial) & \SI{2.0}{\sigma} \\
 Aer noise model & $p-p^2/2$ (binomial) & \SI{0.8}{\sigma} \\
 $r_0$ (\SI{500}{nm}, zenith) & HV-5/7 $\approx\SI{5}{cm}$ & \SI{6.2}{cm} \\
 Night background & radiometric estimate & \SI{0.94}{kHz} vs \SI{1}{kHz} \\
+Decoy BB84 reach & GYS~\cite{ma2005}: \SI{140.55}{km} & \SI{140.6}{km} \\
+BBM92, \SI{67}{dB} & Micius~\cite{yin2020}: 0.12\,b/s & 0.3\,b/s (asympt.) \\
+Pass peak elevation & \SI{1}{s} scan & \SI{0.05}{\degree} \\
+Injected Stim noise & Stim round noise & identical DEM \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -220,6 +238,14 @@ substantial $6.9\times10^7$ bits. Station rankings, and therefore network design
 conclusions, depend on illumination as much as on geometry, which motivates
 modelling it by default.
 
+\textbf{Protocols and memories.} On the Matera pass (clear-night what-if,
+$e_d=1\%$), ideal BB84 yields $8.5\times10^7$ bits and decoy BB84
+$1.9\times10^7$. A BBM92 pair source (\SI{5.9}{MHz}) feeding Matera and Graz
+simultaneously yields $\sim\!10^4$ bits over 32 common steps, because the two
+downlink losses add. Replaying the same pass as 40 rounds of a repetition-code
+memory and decoding with PyMatching gives logical error rates of
+$1.5\times10^{-3}$, $4\times10^{-5}$ and $<10^{-5}$ for $d=3,5,7$.
+
 \begin{figure}[t]
 \centering
 \includegraphics[width=0.93\columnwidth]{fig_pass.pdf}
@@ -241,15 +267,14 @@ scintillation strengths (per-realisation processing).}
 % ---------------------------------------------------------------------------
 \section{Limitations and Outlook}
 
-OrbitQ~0.1 deliberately favours transparent, first-order models. The background
+OrbitQ~0.2 deliberately favours transparent, first-order models. The background
 is a scaled reference model rather than radiative transfer, and moonlight and
 sun--target separation are not included. Fading uses the point-receiver
 scintillation index without aperture averaging, and is therefore conservative,
-and beam wander and pointing jitter are not modelled. Key rates are asymptotic
-BB84 without finite-key or decoy-state analysis. Planned extensions are
-decoy-state and entanglement-based (BBM92) protocols, finite-key bounds,
-multi-satellite scheduling over constellations, and time-dependent noise schedules
-for surface-code memory experiments in Stim.
+and beam wander and pointing jitter are not modelled. All key rates are asymptotic, and the
+BBM92 model ignores detector dead time. Planned extensions are
+finite-key bounds, uplink and Bell-test (E91/CHSH) modes, and
+multi-satellite scheduling over constellations.
 
 \section{Availability}
 
@@ -321,6 +346,18 @@ distribution protocol,'' \emph{Phys. Rev. Lett.}, vol.~85, pp.~441--444, 2000.
 D.~Vasylyev, A.~A. Semenov, and W.~Vogel, ``Atmospheric quantum channels with
 weak and strong turbulence,'' \emph{Phys. Rev. Lett.}, vol.~117, p.~090501,
 2016.
+
+\bibitem{ma2005}
+X.~Ma, B.~Qi, Y.~Zhao, and H.-K. Lo, ``Practical decoy state for quantum key
+distribution,'' \emph{Phys. Rev. A}, vol.~72, p.~012326, 2005.
+
+\bibitem{bbm92}
+C.~H. Bennett, G.~Brassard, and N.~D. Mermin, ``Quantum cryptography without
+Bell's theorem,'' \emph{Phys. Rev. Lett.}, vol.~68, pp.~557--559, 1992.
+
+\bibitem{yin2020}
+J.~Yin \emph{et al.}, ``Entanglement-based secure quantum cryptography over
+1,120 kilometres,'' \emph{Nature}, vol.~582, pp.~501--505, 2020.
 
 \end{thebibliography}
 

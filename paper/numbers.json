@@ -78,5 +78,22 @@
       "bits_real": 0.0,
       "bits_dark": 195556574.1512919
     }
-  ]
+  ],
+  "protocols": {
+    "gys_max_distance_km": 140.61941760038303,
+    "bb84_key_bits": 85452410.26910964,
+    "decoy_key_bits": 18692066.234666992,
+    "bbm92_matera_graz_key_bits": 9558.54197388235,
+    "bbm92_common_steps": 32,
+    "micius67_coincidence_hz": 1.1772047658316387,
+    "micius67_qber": 0.03961185547530933,
+    "micius67_key_bps": 0.2973987619062139,
+    "repetition_logical_error": {
+      "d3": 0.00154,
+      "d5": 4e-05,
+      "d7": 0.0
+    },
+    "canberra_3day_passes": 13,
+    "canberra_3day_dark_passes": 8
+  }
 }

@@ -155,3 +155,84 @@ def test_benchmark_fading(tmp_path, iss_tle_text):
     r = runner.invoke(app, ["benchmark", "--input", str(csv_path), "--fading"])
     assert r.exit_code == 0, r.output
     assert "fading-averaged" in r.output
+
+
+# ---------------------------------------------------------------- passes / protocols
+
+
+def test_passes_command(tmp_path, iss_tle_text):
+    tle = tmp_path / "iss.tle"
+    tle.write_text(iss_tle_text)
+    out = tmp_path / "passes.csv"
+    result = runner.invoke(app, ["passes", "--tle", str(tle), "--station", "canberra",
+                                 "--start", "2024-01-01T00:00:00Z", "--days", "1", "-o", str(out)])
+    assert result.exit_code == 0, result.output
+    assert "dark" in result.output
+    assert "orbitq simulate" in result.output
+    lines = out.read_text().splitlines()
+    assert lines[0].startswith("aos_utc,tca_utc,los_utc")
+    assert len(lines) > 2
+
+
+def test_passes_dark_only(tmp_path, iss_tle_text):
+    tle = tmp_path / "iss.tle"
+    tle.write_text(iss_tle_text)
+    out = tmp_path / "dark.csv"
+    result = runner.invoke(app, ["passes", "--tle", str(tle), "--station", "matera",
+                                 "--start", "2024-01-01T00:00:00Z", "--dark-only", "-o", str(out)])
+    assert result.exit_code == 0, result.output
+    assert len(out.read_text().splitlines()) == 1  # header only: no dark Matera passes in early January
+
+
+def test_passes_bad_station(tmp_path, iss_tle_text):
+    tle = tmp_path / "iss.tle"
+    tle.write_text(iss_tle_text)
+    result = runner.invoke(app, ["passes", "--tle", str(tle), "--station", "atlantis"])
+    assert result.exit_code != 0
+
+
+def _two_station_csvs(tmp_path, iss_tle_text):
+    tle = tmp_path / "iss.tle"
+    tle.write_text(iss_tle_text)
+    paths = []
+    for station in ("matera", "graz"):
+        out = tmp_path / f"{station}.csv"
+        r = runner.invoke(app, ["simulate", "--tle", str(tle), "--station", station,
+                                "--start", "2024-01-01T15:07:00Z", "--duration", "720",
+                                "--weather", "clear_night", "--output", str(out)])
+        assert r.exit_code == 0, r.output
+        paths.append(str(out))
+    return paths
+
+
+def test_benchmark_decoy(tmp_path, iss_tle_text):
+    a, _ = _two_station_csvs(tmp_path, iss_tle_text)
+    result = runner.invoke(app, ["benchmark", "-i", a, "--protocol", "decoy", "--mu", "0.6", "--nu", "0.05"])
+    assert result.exit_code == 0, result.output
+    assert "Decoy BB84" in result.output
+
+
+def test_benchmark_decoy_bad_intensities(tmp_path, iss_tle_text):
+    a, _ = _two_station_csvs(tmp_path, iss_tle_text)
+    result = runner.invoke(app, ["benchmark", "-i", a, "--protocol", "decoy", "--mu", "0.1", "--nu", "0.2"])
+    assert result.exit_code != 0
+
+
+def test_benchmark_bbm92(tmp_path, iss_tle_text):
+    a, b = _two_station_csvs(tmp_path, iss_tle_text)
+    result = runner.invoke(app, ["benchmark", "-i", a, "--input-b", b, "--protocol", "bbm92"])
+    assert result.exit_code == 0, result.output
+    assert "BBM92" in result.output
+    assert "Common visibility" in result.output
+
+
+def test_benchmark_bbm92_needs_second_csv(tmp_path, iss_tle_text):
+    a, _ = _two_station_csvs(tmp_path, iss_tle_text)
+    result = runner.invoke(app, ["benchmark", "-i", a, "--protocol", "bbm92"])
+    assert result.exit_code != 0
+
+
+def test_benchmark_fading_only_bb84(tmp_path, iss_tle_text):
+    a, _ = _two_station_csvs(tmp_path, iss_tle_text)
+    result = runner.invoke(app, ["benchmark", "-i", a, "--protocol", "decoy", "--fading"])
+    assert result.exit_code != 0
