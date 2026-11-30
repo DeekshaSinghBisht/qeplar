@@ -356,5 +356,56 @@ fk_night = pass_finite_key(night, pulse_rate_hz=1e8, mu=(0.5, 0.1, 0.0), intrins
 numbers["finite_key_matera_night"] = {"bits": fk_night.key_length_bits, "qber": fk_night.qber_x,
                                       "phase_error": fk_night.phase_error_x}
 
+# ---------------------------------------------------------------- v0.4: real orbits, SOTA, campaign
+from sgp4.api import Satrec
+
+from orbitq import clock_doppler, get_builtin_station
+from orbitq.presets import (
+    campaign_summary,
+    historical_tle,
+    micius_campaign_comparison,
+    micius_measured_key_check,
+    sota_2016_comparison,
+)
+
+numbers["micius_measured_key_check"] = micius_measured_key_check()
+numbers["sota"] = sota_2016_comparison()
+campaign = micius_campaign_comparison()
+numbers["micius_campaign"] = {"summary": campaign_summary(campaign), "rows": campaign}
+
+fig, (a, b) = plt.subplots(1, 2, figsize=(7.0, 2.4))
+_sat = Satrec.twoline2rv(*historical_tle("socrates_2016-08-05"))
+_st = get_builtin_station("koganei")
+_t0 = datetime(2016, 8, 5, 13, 55, tzinfo=timezone.utc)
+_ts = [_t0 + timedelta(seconds=k) for k in range(0, 540, 5)]
+_mins = [(t - datetime(2016, 8, 5, 13, 59, 41, 200000, tzinfo=timezone.utc)).total_seconds() / 60 for t in _ts]
+a.plot(_mins, [clock_doppler(_sat, _st, t, 10e6)[0] for t in _ts], label="OrbitQ (Space-Track TLE)")
+a.plot([-41.2 / 60], [96.5], "o", color="C3", label="measured [Takenaka 2017]")
+a.axhline(0, color="k", lw=0.4)
+a.set_xlabel("time from published TCA (min)")
+a.set_ylabel("10 MHz clock shift (Hz)")
+a.legend(fontsize=6.5, loc="lower left")
+a.set_title("(a) SOCRATES/SOTA, 5 Aug 2016", fontsize=8)
+_m = [r for r in campaign if r["matched"]]
+_x = [r["peak_sifted_kbps"] for r in _m]
+_y = [r["model_peak_sifted_kbps"] for r in _m]
+b.loglog(_x, _y, "o", ms=3.5)
+for r in _m:
+    if r["date"].startswith("19/12"):
+        b.loglog(r["peak_sifted_kbps"], r["model_peak_sifted_kbps"], "s", mfc="none", color="C3", ms=7,
+                 label="calibration night")
+_l = np.array([1.0, 40.0])
+b.plot(_l, _l, "k-", lw=0.6)
+b.plot(_l, 2 * _l, "k:", lw=0.6)
+b.plot(_l, _l / 2, "k:", lw=0.6)
+b.set_xlabel("measured peak sifted rate (kb/s)")
+b.set_ylabel("OrbitQ (kb/s)")
+b.legend(fontsize=6.5, loc="upper left")
+b.set_title(f"(b) Micius campaign, {len(_m)}/23 orbits matched", fontsize=8)
+fig.tight_layout()
+for ext in ("pdf", "png"):
+    fig.savefig(OUT / f"fig_realorbit.{ext}")
+plt.close(fig)
+
 (OUT / "numbers.json").write_text(json.dumps(numbers, indent=2, default=float))
 print(json.dumps(numbers, indent=2, default=float))

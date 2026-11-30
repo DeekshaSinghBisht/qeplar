@@ -98,6 +98,10 @@ _BUILTIN_STATIONS: dict[str, GroundStation] = {
     "hawaii": GroundStation(
         name="Hawaii", latitude_deg=19.82, longitude_deg=-155.47, altitude_m=3000.0
     ),
+    # NICT optical ground station, Koganei, Tokyo (ILRS KGNI), SOTA/SOCRATES receiver
+    "koganei": GroundStation(
+        name="Koganei", latitude_deg=35.7103, longitude_deg=139.4881, altitude_m=123.5
+    ),
     # Xinglong Observatory, the Micius QKD ground station (Liao et al. 2017)
     "xinglong": GroundStation(
         name="Xinglong", latitude_deg=40.39587, longitude_deg=117.57746, altitude_m=890.0

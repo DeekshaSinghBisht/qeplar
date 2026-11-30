@@ -1,4 +1,6 @@
-include README.md LICENSE CHANGELOG.md CITATION.cff
+include README.md LICENSE CHANGELOG.md CITATION.cff CONTRIBUTING.md CODE_OF_CONDUCT.md
+recursive-include scripts *.py
+recursive-include src/orbitq/data *.json
 recursive-include tests *.py
 recursive-include docs *.md *.ipynb
 recursive-include examples *.py *.tle

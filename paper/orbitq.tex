@@ -38,10 +38,14 @@ and finite-key decoy BB84 bounds. Results are exported as CSV time series, Qiski
 noise models and Stim noise schedules that can be injected into QEC circuits. We validate the geometry against Skyfield
 (\SI{0.0004}{\degree} elevation, \SI{2.5}{m} range agreement), the solar model against
 the JPL DE421 ephemeris (\SI{0.005}{\degree}), and both simulator exporters
-statistically against closed-form predictions. Re-simulating the 2016 Micius
-satellite-QKD pass with the published link parameters and a single fitted loss
-parameter reproduces the measured sifted rates at \SI{645}{km} and
-\SI{1200}{km} to within 6\% and 27\%. A case study shows that
+statistically against closed-form predictions. Using historical Space-Track orbits
+(no orbit fitting), we compare OrbitQ with two independent satellite experiments.
+For Micius, the published pass geometry is reproduced to \SI{0.3}{km}, and a single
+fitted loss parameter predicts the sifted rates at \SI{645}{km} and \SI{1200}{km}
+to within 7\% and 28\%. For SOCRATES/SOTA, closest approach agrees to \SI{0.1}{s}
+and the predicted 10~MHz clock Doppler shift agrees with the measured offset to
+\SI{7}{Hz}. Applied out of sample to 11 further Micius nights, the calibrated
+model has a median rate bias of $1.75\times$ with $\times1.44$ scatter. A case study shows that
 automatically accounting for solar illumination can turn an apparently
 excellent pass (\num{8.7e7} key bits) into zero usable key.
 \end{abstract}
@@ -201,21 +205,56 @@ $10^5$ shots each. Replaying the whole 80-step schedule on a stored qubit gives
 a flip probability of 0.1792 against the exact 0.1790.
 
 \textbf{Micius.} We re-simulated the 19~Dec 2016 decoy-BB84 pass of Micius over
-Xinglong~\cite{liao2017} (Table~\ref{tab:micius}). The orbit is rebuilt from the
-published geometry (\SI{645}{km} minimum range, \SI{273}{s} within
-\SI{1200}{km}). All link parameters are taken from the paper: \SI{848.6}{nm},
+Xinglong~\cite{liao2017} (Table~\ref{tab:micius}) with the last Space-Track element
+set before the pass~\cite{spacetrack}. It reproduces the published peak elevation
+and minimum range (\SI{47.79}{\degree}, \SI{645.08}{km}) to \SI{0.03}{\degree} and
+\SI{0.27}{km}. All link parameters are taken from the paper: \SI{848.6}{nm},
 \SI{100}{MHz}, $\mu=0.8/0.1/0$, \SI{1}{m} receiver, 8\% efficiency,
 \SI{1.2}{\micro rad} tracking, \SI{2}{ns} gate, 280:1 contrast, and a
 \SI{22}{dB} diffraction loss at \SI{1200}{km}. The clear-sky default
-over-predicts the detections by $2.8\times$. Fitting only the extinction
-($\alpha=\SI{0.143}{km^{-1}}$, i.e.\ \SI{4.2}{dB} at \SI{645}{km} and
-\SI{9.4}{dB} at \SI{1200}{km}, lumping turbulence-coupling and residual pointing
-loss) to the detection total, the range dependence follows: the sifted rates at
-both ends of the pass match to 6\% and 27\%. The Lim bound gives
-$0.46\times$ the published key and the asymptotic rate $1.6\times$.
+over-predicts the detections by $2.8\times$. We fit only the extinction
+($\alpha=\SI{0.1385}{km^{-1}}$, i.e.\ \SI{3.6}{dB} at \SI{645}{km} and
+\SI{8.0}{dB} at \SI{1200}{km}, lumping turbulence-coupling and residual pointing
+loss) to the detection total. The range dependence then follows: the sifted
+rates at the two ends of the pass match to 7\% and 28\%. Fed with the
+\emph{measured} decoy statistics, OrbitQ's estimators bracket the published key
+(\num{1.63e5} finite-key $\le$ \num{3.01e5} $\le$ \num{4.98e5} asymptotic).
+
+\textbf{Micius campaign.} Twelve of the 23 orbits listed by~\cite{liao2017} match a
+real-TLE night pass, eleven of them to $\le\SI{0.3}{km}$ and $\le\SI{0.03}{\degree}$
+(median \SI{0.17}{km}). The other eleven match no Xinglong night pass within
+$\pm1$~day, and we report them rather than drop them. With the single-night
+calibration, the peak sifted rates of the other nights are over-predicted by a
+median $1.75\times$ (scatter $\times1.44$; Fig.~\ref{fig:real}b). The bias is only
+weakly correlated with range ($r=0.27$): the measured rates are not even
+monotonic in range, which points to night-to-night atmospheric and alignment
+variation.
+
+\textbf{SOCRATES/SOTA.} As an independent satellite, station and team, we
+used the 5~Aug 2016 downlink of the \SI{50}{kg} SOCRATES microsatellite to
+NICT Koganei~\cite{takenaka2017}. The orbit comes from a TLE \SI{13}{h} older than
+the pass. OrbitQ places closest approach \SI{0.1}{s} after the published
+22:59:41.2~JST, at \SI{744.6}{km} (published \SI{744}{km}), and gives
+\SI{802.4}{km} at the link-budget epoch (published \SI{802}{km}). The predicted
+Doppler shift of the 10~MHz SOTA clock is \SI{+89.7}{Hz} with a drift of
+\SI{-1.91}{Hz/s}. The measured values are \SI{+96.5}{Hz} and \SI{-2.25}{Hz/s};
+they also contain the free-running oscillator offset (Fig.~\ref{fig:real}a).
+The published space losses (\SI{-57.8}{dB}, \SI{-56.9}{dB}) are reproduced to
+\SI{0.1}{dB} once the paper's top-hat beam convention is adopted. OrbitQ's
+Gaussian convention is \SI{1.59}{dB} lower for the same FWHM.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_realorbit.pdf}
+\caption{Real-orbit validation. (a) Predicted Doppler shift of the SOTA 10~MHz
+clock and the measured offset~\cite{takenaka2017}. (b) Out-of-sample peak sifted
+rates for the geometry-matched Micius orbits~\cite{liao2017}. Lines: 1:1 and
+factor~2.}
+\label{fig:real}
+\end{figure}
 
 \begin{table}[t]
-\caption{Validation summary (ISS pass over Matera, 1~Jan 2024).}
+\caption{Validation summary (geometry rows: ISS over Matera, 1~Jan 2024).}
 \label{tab:val}
 \centering\footnotesize
 \begin{tabular}{@{}lll@{}}
@@ -236,6 +275,9 @@ Pass peak elevation & \SI{1}{s} scan & \SI{0.05}{\degree} \\
 Moon position & JPL DE421 & \SI{0.25}{\degree} \\
 Finite-key ratio & Lim~\cite{lim2014}: 1.75 & 1.80 \\
 Injected Stim noise & Stim round noise & identical DEM \\
+Micius range, 12 orbits & \cite{liao2017} & \SI{2.0}{km} (med.\ 0.17) \\
+SOTA closest approach & \cite{takenaka2017} & \SI{0.1}{s} \\
+SOTA clock Doppler & \cite{takenaka2017}: \SI{96.5}{Hz} & \SI{7}{Hz} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -248,11 +290,12 @@ Injected Stim noise & Stim round noise & identical DEM \\
 \toprule
 Quantity & Measured & No fit & 1-par.\ fit \\
 \midrule
-Detections & \num{3.55e6} & \num{9.88e6} & \num{3.55e6}$^*$ \\
+Min.\ range (km) & 645.08 & 645.35 & 645.35 \\
+Detections & \num{3.55e6} & \num{9.79e6} & \num{3.55e6}$^*$ \\
 Sifted rate, \SI{645}{km} (b/s) & \num{12e3} & \num{29e3} & \num{12.8e3} \\
-Sifted rate, \SI{1200}{km} (b/s) & \num{1.0e3} & \num{7.3e3} & \num{1.27e3} \\
-QBER & 1.1\% & 0.8\% & 1.6\% \\
-Key, $\varepsilon=10^{-9}$ (bits) & \num{3.01e5} & \num{6.8e5} & \num{1.4e5} \\
+Sifted rate, \SI{1200}{km} (b/s) & \num{1.0e3} & \num{7.3e3} & \num{1.28e3} \\
+QBER & 1.1\% & 0.74\% & 1.41\% \\
+Key, $\varepsilon=10^{-9}$ (bits) & \num{3.01e5} & \num{6.9e5} & \num{1.5e5} \\
 \bottomrule
 \multicolumn{4}{@{}l}{\scriptsize $^*$fitted. Key: Lim finite-key bound, X basis.}
 \end{tabular}
@@ -321,7 +364,7 @@ scintillation strengths (per-realisation processing).}
 % ---------------------------------------------------------------------------
 \section{Limitations and Outlook}
 
-OrbitQ~0.3 deliberately favours transparent, first-order models. The background
+OrbitQ~0.4 deliberately favours transparent, first-order models. The background
 is a scaled reference model rather than radiative transfer; moonlight uses a
 V-band model scaled to the NIR, and the daytime sun--target separation is not
 included. The Micius comparison shows that default clear-sky losses are
@@ -416,6 +459,14 @@ J.~Yin \emph{et al.}, ``Entanglement-based secure quantum cryptography over
 \bibitem{lim2014}
 C.~C.~W. Lim \emph{et al.}, ``Concise security bounds for practical decoy-state
 quantum key distribution,'' \emph{Phys. Rev. A}, vol.~89, p.~022307, 2014.
+
+\bibitem{takenaka2017}
+H.~Takenaka \emph{et al.}, ``Satellite-to-ground quantum-limited communication using
+a 50-kg-class microsatellite,'' \emph{Nature Photon.}, vol.~11, pp.~502--508, 2017.
+
+\bibitem{spacetrack}
+18th Space Defense Squadron, Space-Track.org GP element sets (public mirror:
+huggingface.co/datasets/oxzoid/space-track-tle-history), accessed 2026.
 
 \bibitem{liao2017}
 S.-K. Liao \emph{et al.}, ``Satellite-to-ground quantum key distribution,''

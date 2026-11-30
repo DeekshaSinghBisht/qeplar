@@ -419,11 +419,15 @@ optimisation gives:
 ## 16. Validation against Micius (Liao et al. 2017)
 
 `orbitq validate micius` reproduces the 19 Dec 2016 decoy-BB84 pass from
-Micius to Xinglong [19]. Historical Micius TLEs are not redistributable,
-so `presets.micius_2016_tle()` builds a 500 km, 97.37° sun-synchronous
-orbit and fits its node and phase to the published geometry only
-(culmination ≈00:44 Beijing time, minimum range 645 km). The published
-link parameters are used as they are:
+Micius to Xinglong [19]. Since v0.4 the orbit is **not fitted**: it comes
+from the last Space-Track element set published before the pass (epoch
+2016-12-19 13:39 UTC, NORAD 41731). The package ships it in
+`orbitq/data/historical_tles.json`, and `scripts/fetch_historical_tles.py`
+regenerates it [23]. Propagated with SGP4, this element set gives a peak
+elevation of 47.82° and a minimum range of 645.35 km. Extended Data
+Table 2 of [19] lists 47.79° and 645.08 km.
+
+The published link parameters are used as they are:
 
 - 848.6 nm, 100 MHz;
 - μ = 0.8/0.1/0 with probabilities 50/25/25 %;
@@ -439,32 +443,130 @@ The beam half-angle is set to 7.41 µrad so that the diffraction loss at
 
 | Quantity | Measured [19] | OrbitQ (no fit) | OrbitQ (1-parameter fit) |
 |---|---|---|---|
-| Window ≤ 1200 km | 273 s | 273 s | 273 s |
-| Detections | 3.55 M | 9.88 M | 3.55 M (fitted) |
-| Sifted bits | 1.67 M | 4.94 M | 1.78 M |
+| Window ≤ 1200 km | 273 s | 272 s | 272 s |
+| Peak elevation / min. range | 47.79° / 645.08 km | 47.82° / 645.35 km | same |
+| Detections | 3.55 M | 9.79 M | 3.55 M (fitted) |
+| Sifted bits | 1.67 M | 4.89 M | 1.78 M |
 | Sifted rate @ 645 km | ≈12 kbit/s | 29 kbit/s | 12.8 kbit/s |
-| Sifted rate @ 1200 km | ≈1 kbit/s | 7.3 kbit/s | 1.27 kbit/s |
-| QBER | 1.1 % | 0.8 % | 1.6 % |
-| Secure key (ε = 10⁻⁹) | 300,939 | 683,000 | 138,000 (Lim, X basis) / 488,000 (asymptotic) |
+| Sifted rate @ 1200 km | ≈1 kbit/s | 7.3 kbit/s | 1.28 kbit/s |
+| QBER | 1.1 % | 0.74 % | 1.41 % |
+| Secure key (ε = 10⁻⁹) | 300,939 | 694,000 | 153,000 (Lim, X basis) / 507,000 (asymptotic) |
 
 The single fitted parameter is the extinction coefficient
-($\alpha = 0.143$ km⁻¹, zenith transmittance 0.48). It lumps aerosol loss
-together with every loss OrbitQ does not model, such as
+($\alpha = 0.1385$ km⁻¹, zenith transmittance 0.49). It lumps aerosol
+loss together with every loss OrbitQ does not model, such as
 turbulence-induced coupling loss and residual pointing.
 
-- **Fitted loss.** The lumped loss is 4.2 dB at 645 km and 9.4 dB at
+- **Fitted loss.** The lumped loss is 3.6 dB at 645 km and 8.0 dB at
   1200 km. The paper reports 3–8 dB of atmosphere plus turbulence loss at
   1200 km, and up to 3 dB of pointing loss.
 - **Predictions.** With that one number fixed by the *total*, the *shape*
-  is a prediction. The 645 km rate matches within 6 % and the 1200 km
-  rate within 27 %, while the clear-night default is optimistic by 2.8×.
-- **QBER.** The QBER is 0.5 points high. The KS91 moonlight term (moon
-  64 % illuminated, 22° up) is a V-band model scaled to the NIR; Liao
-  et al. do not report their background.
-- **Secure key.** Our Lim bound is 0.46× the published key because Liao
-  et al. used a different (less conservative) finite-key analysis with
-  both bases, and the asymptotic value is 1.6×. The measured value lies
-  between the two.
+  is a prediction. The 645 km rate matches within 7 % and the 1200 km
+  rate within 28 %, while the clear-night default is optimistic by 2.8×.
+- **QBER.** The QBER is 0.3 points high when OrbitQ's own sky model is
+  used. The model includes moonlight: the moon was 64 % illuminated and
+  22° up, and the KS91 V-band model is scaled to the NIR.
+  `micius_2016_comparison(background="measured")` substitutes the
+  measured background yield (Y₀ = 5.89×10⁻⁷ per sifted pulse, ED Table 4)
+  and gives 0.81 %. The remaining 0.3 points must therefore come from
+  optical error above the 1/281 polarisation-contrast floor.
+- **Secure key from the model.** Our Lim bound is 0.51× the published
+  key and the asymptotic value is 1.7×.
+- **Secure key from the measured statistics.**
+  `micius_measured_key_check()` feeds the *measured* decoy statistics of
+  ED Table 4 into OrbitQ's estimators
+  (`decoy_key_rate_from_observed`, `lim2014_key_length`). It gives
+  Y₁ᴸ = 1.37×10⁻⁴, e₁ᵁ = 0.06 % and a key of 163,000 bits (Lim, half the
+  sifted events used for testing) up to 498,000 bits (asymptotic GLLP).
+  The published 300,939 bits lies between the two bounds. The gap is
+  therefore a property of the finite-key proof, not of the channel model.
+
+## 17. Second experiment: SOCRATES/SOTA → NICT Koganei (Takenaka et al. 2017)
+
+`orbitq validate sota` checks the geometry, clock Doppler and link-budget
+conventions against the first quantum-limited downlink from a 50 kg
+microsatellite [24]. The 5.9 kg SOTA terminal flew on SOCRATES (NORAD
+39768). It sent polarisation-modulated 800 nm pulses at 10 MHz (Tx2: H,
+Tx3: −45°) to the 1 m telescope at NICT Koganei, Tokyo, on 5 Aug 2016,
+22:58–23:00 JST. The element set used has epoch 2016-08-05 00:53 UTC,
+13 h before the pass. The station is ILRS KGNI (35.7103° N, 139.4881° E,
+123.5 m).
+
+| Quantity | Published [24] | OrbitQ |
+|---|---|---|
+| Closest approach | 22:59:41.2 JST | 22:59:41.3 JST (+0.1 s) |
+| Minimum range | 744 km | 744.6 km |
+| Range at 22:59:00 JST (link-budget epoch) | 802 km | 802.4 km |
+| 10 MHz clock offset at 22:59:00 | +96.5 Hz (measured) | +89.7 Hz (Doppler only) |
+| Clock drift at 22:59:00 | −2.25 Hz/s (measured) | −1.91 Hz/s |
+| Space loss, Tx2 (970 µrad FWHM) | −57.8 dB | −57.8 dB |
+| Space loss, Tx3 (880 µrad FWHM) | −56.9 dB | −57.0 dB |
+
+**Clock Doppler.** `clock_doppler(sat, station, t, f)` returns
+$\Delta f = -f\,\dot r / c$ and its time derivative by central difference.
+The measured offset also contains the free-running oscillator's own
+offset, which is unknown at the few-Hz level. A 1 s fit window also
+averages the drift. The 7 Hz and 0.34 Hz/s residuals are within these
+limits. Horizon to horizon the shift spans ±230 Hz, consistent with the ±200 Hz
+the authors predicted for the tracked part of the pass.
+
+**Space-loss convention.** Table 1 of [24] uses a uniform cone whose full
+angle equals the FWHM divergence: $L = D^2/(\theta_{\rm FWHM} R)^2$.
+OrbitQ assumes a Gaussian beam. Its far-field on-axis collection
+efficiency for the same FWHM is $2D^2/(w^2R^2)$ with
+$w = \theta_{\rm FWHM}/\sqrt{2\ln 2}$, i.e. $\ln 2\,D^2/(\theta_{\rm FWHM}R)^2$.
+This is 1.59 dB lower. OrbitQ reports both, so that published budgets
+can be compared like for like.
+
+**Count rates are not compared.** The paper attributes most of the
+received-signal variation to non-optimal fine alignment and coarse-
+tracking instability. Its quantum bit error rate is below 5 % only within
+a 12 s window. There is no well-defined channel transmittance against
+which to test OrbitQ's atmosphere model.
+
+## 18. Micius campaign: 23 orbits out of sample
+
+Extended Data Table 2 of [19] lists 23 Micius–Xinglong orbits
+(Sep 2016 – May 2017): date, peak elevation, minimum range, peak and mean
+sifted rate, and QBER. `orbitq validate micius-campaign` runs the
+following procedure for every row:
+
+1. Load the Space-Track element set published before that night.
+2. Find the night passes (sun below −12°).
+3. Accept a pass if the peak elevation agrees within 2° and the minimum
+   range within 5 km.
+4. Predict the sifted-rate profile with the extinction fitted on
+   19 Dec 2016 only and OrbitQ's moon-aware sky model.
+
+**Geometry.** 12 of the 23 rows match.
+
+- **Close matches.** For 11 of them the published geometry is
+  reproduced to 0.30 km and 0.03°. The median range error is 0.17 km.
+- **08/03/2017.** This row matches to 2.0 km and 1.3°.
+- **Date conventions.** The passes culminate around 16 UTC, just after
+  local midnight in Beijing. Seven matched rows are dated in Beijing time
+  and five in UTC, so the search covers both dates.
+- **Unmatched rows.** The other 11 rows have no Xinglong night pass with
+  the printed elevation and range within ±1 day (nor within ±6 days
+  using the nearest element sets). The likely causes are misprints, or
+  passes received at another station. They are
+  reported, not hidden.
+
+**Rates (out of sample).** On the 11 matched nights other than the fitted
+one, the model over-predicts the peak sifted rate. The median
+model/measured ratio is 1.75, with a geometric scatter of ×1.44, and
+two-thirds of the nights fall within a factor 2. Two observations follow:
+
+- The measured rates are not monotonic in range. 06/01/2017 at 513 km
+  reached 11.1 kbit/s, less than 19/12/2016 at 645 km.
+- The night-to-night variation in atmosphere and alignment is therefore
+  about ×2. A single-night calibration cannot remove it.
+- The model/measured ratio is only weakly correlated with range
+  (r = 0.27 in log–log), so the residual is mostly not a missing
+  range- or elevation-dependent term.
+
+The 19 Dec night was among the better ones. A campaign-median
+extinction would remove the bias but not the scatter.
 
 ## References
 
@@ -553,3 +655,12 @@ doi:10.1086/132921
 
 [22] A. Walker, "Sky brightness at Cerro Tololo," *NOAO Newsletter* **10**,
 16 (1987); tabulated in NOAO Newsletter **37** (1994).
+
+[23] 18th Space Defense Squadron (US Space Force), Space-Track.org
+general-perturbations element sets, accessed via the public mirror
+huggingface.co/datasets/oxzoid/space-track-tle-history.
+
+[24] H. Takenaka, A. Carrasco-Casado, M. Fujiwara, M. Kitamura, M. Sasaki &
+M. Toyoshima, "Satellite-to-ground quantum-limited communication using a
+50-kg-class microsatellite," *Nature Photonics* **11**, 502–508 (2017).
+doi:10.1038/nphoton.2017.107

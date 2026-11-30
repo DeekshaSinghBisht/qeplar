@@ -340,19 +340,58 @@ def decoy_bb84_parameters(
 
     q_mu, q_nu = gain(mu), gain(nu)
     e_mu = err_gain(mu) / q_mu if q_mu > 0 else 0.5
+    e_nu = err_gain(nu) / q_nu if q_nu > 0 else 0.5
+    out = decoy_bounds_from_observed(q_mu, q_nu, e_mu, e_nu, y0, mu, nu)
+    return {"Q_mu": q_mu, "E_mu": e_mu, "Q_nu": q_nu, "Y0": y0,
+            "Y1_L": out["Y1_L"], "e1_U": out["e1_U"], "Q1_L": out["Q1_L"]}
+
+
+def decoy_bounds_from_observed(
+    q_mu: float,
+    q_nu: float,
+    e_mu: float,
+    e_nu: float,
+    y0: float,
+    mu: float = 0.8,
+    nu: float = 0.1,
+    e0: float = 0.5,
+) -> dict[str, float]:
+    """Single-photon bounds from *measured* decoy-state gains and error rates.
+
+    Same vacuum + weak-decoy estimators as :func:`decoy_bb84_parameters`
+    (Ma et al. 2005), but fed with observed ``Q_μ, Q_ν, E_μ, E_ν, Y0``. Use it
+    to re-analyse published experimental data (e.g. Micius, Extended Data
+    Table 4 of Liao et al. 2017).
+    """
+    if not 0.0 < nu < mu:
+        raise ValueError("decoy intensities must satisfy 0 < nu < mu")
     y1_l = mu / (mu * nu - nu**2) * (
         q_nu * math.exp(nu) - q_mu * math.exp(mu) * nu**2 / mu**2 - (mu**2 - nu**2) / mu**2 * y0
     )
     y1_l = max(y1_l, 0.0)
     if y1_l > 0:
-        e1_u = min((err_gain(nu) * math.exp(nu) - 0.5 * y0) / (y1_l * nu), 0.5)
-        e1_u = max(e1_u, 0.0)
+        e1_u = min(max((e_nu * q_nu * math.exp(nu) - e0 * y0) / (y1_l * nu), 0.0), 0.5)
     else:
         e1_u = 0.5
-    return {
-        "Q_mu": q_mu, "E_mu": e_mu, "Q_nu": q_nu, "Y0": y0,
-        "Y1_L": y1_l, "e1_U": e1_u, "Q1_L": y1_l * mu * math.exp(-mu),
-    }
+    return {"Y1_L": y1_l, "e1_U": e1_u, "Q1_L": y1_l * mu * math.exp(-mu)}
+
+
+def decoy_key_rate_from_observed(
+    q_mu: float,
+    q_nu: float,
+    e_mu: float,
+    e_nu: float,
+    y0: float,
+    mu: float = 0.8,
+    nu: float = 0.1,
+    f_ec: float = 1.16,
+    sifting: float = 1.0,
+) -> float:
+    """GLLP key per signal pulse from measured gains:
+    ``R = q [Q1 (1 − h(e1)) − f Q_μ h(E_μ)]`` (``q`` = ``sifting``), clipped at 0."""
+    b = decoy_bounds_from_observed(q_mu, q_nu, e_mu, e_nu, y0, mu, nu)
+    r = b["Q1_L"] * (1.0 - _h2(b["e1_U"])) - f_ec * q_mu * _h2(e_mu)
+    return max(sifting * r, 0.0)
 
 
 def decoy_bb84_key_rate(

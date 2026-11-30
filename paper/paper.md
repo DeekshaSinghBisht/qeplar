@@ -1,0 +1,105 @@
+---
+title: 'OrbitQ: from satellite orbits to quantum-channel noise models'
+tags:
+  - Python
+  - quantum key distribution
+  - satellite communication
+  - astrodynamics
+  - free-space optics
+authors:
+  - name: OrbitQ Contributors
+    affiliation: 1
+affiliations:
+  - name: Independent
+    index: 1
+date: 30 November 2026
+bibliography: paper.bib
+---
+
+# Summary
+
+OrbitQ is a Python library and command-line tool that turns a satellite's
+two-line element set (TLE), a ground station and an atmospheric profile into
+the time series a quantum-information scientist needs. For each time step it
+reports the channel transmittance $\eta(t)$, the background photon rate and
+the resulting depolarising probability. These go through secret-key models
+(BB84, decoy-state BB84 [@ma2005] including the finite-key bound of
+@lim2014, and entanglement-based BBM92). They can also be exported as a
+Qiskit Aer noise model [@qiskit2024] or as a time-resolved Stim noise
+schedule [@gidney2021]. Propagation uses SGP4 [@vallado2006]. The channel
+model includes the following physics:
+
+- diffraction-limited Gaussian beams with pointing jitter;
+- Beer–Lambert extinction corrected for station altitude;
+- Hufnagel–Valley turbulence with aperture-averaged scintillation
+  [@andrews2005];
+- solar and lunar sky background driven by computed ephemerides.
+
+# Statement of need
+
+Satellite QKD has moved from demonstration [@liao2017; @yin2020] to mission
+planning, but its two halves are usually studied separately [@sidhu2021].
+
+- **Link budgets.** Groups such as @bourgoin2013 compute link budgets in
+  bespoke scripts, which rarely produce the noise objects that quantum
+  software stacks consume.
+- **Quantum simulators.** Qiskit and Stim, in turn, offer no notion of
+  orbital geometry.
+
+OrbitQ connects the two with a single typed API (Pydantic models, NumPy
+arrays) and a CLI (`orbitq simulate | export | benchmark | validate`), so a
+pass over a real station can be replayed inside a quantum circuit in a few
+lines. It is aimed at the following users:
+
+- researchers sizing ground segments;
+- protocol designers who need realistic, time-varying noise;
+- educators.
+
+# Validation against real orbits
+
+Every validation uses the historical Space-Track element set published
+before the event. No orbit is fitted. The library ships these element sets
+and a script to regenerate them.
+
+- **Micius → Xinglong, 19 Dec 2016 [@liao2017].** The peak elevation and
+  minimum range agree with the published values to 0.03° and 0.27 km. One
+  fitted parameter, a lumped extinction calibrated on the total detection
+  count, gives the following:
+  - the sifted rate is *predicted* at 645 km (+7 %) and 1200 km (+28 %);
+  - the QBER is 1.41 % against 1.1 % measured;
+  - fed with the measured decoy statistics, OrbitQ's finite-key and
+    asymptotic estimators bracket the published key (163 k ≤ 300,939 ≤
+    498 k bits).
+- **Micius campaign, 23 orbits.** Twelve rows of the published table match a
+  real-TLE night pass, eleven of them to ≤0.3 km. Applied out of sample to
+  the other nights, the single-night calibration over-predicts the peak
+  sifted rate by a median factor of 1.75, with ×1.44 scatter. Night-to-night
+  atmospheric variation of this size is a property of the data, and OrbitQ
+  makes it visible.
+- **SOCRATES/SOTA → NICT Koganei, 5 Aug 2016 [@takenaka2017].** This is an
+  independent satellite, station and team:
+  - closest approach agrees to 0.1 s and range to 0.6 km;
+  - the predicted Doppler shift of the 10 MHz clock (+89.7 Hz, −1.91 Hz/s)
+    is close to the measured offset (+96.5 Hz, −2.25 Hz/s, which includes
+    the oscillator's own error);
+  - the published space-loss figures are reproduced to 0.1 dB.
+
+The software is further checked against Skyfield and JPL DE421 ephemerides,
+the decoy-state benchmark of @ma2005, the finite-key scaling of @lim2014,
+and statistical tests of the Qiskit and Stim exports against closed-form
+predictions. In total there are 368 automated tests on Python 3.10–3.13.
+
+# Limitations
+
+- **Background.** The background is a scaled reference model, not radiative
+  transfer.
+- **Atmosphere.** The clear-sky default is optimistic by about 3× until
+  `extinction_per_km` is calibrated for a site.
+- **Beam effects.** Beam wander, adaptive optics and polarisation-reference
+  drift are not modelled.
+
+# Acknowledgements
+
+Orbital elements: 18th Space Defense Squadron via Space-Track.org.
+
+# References

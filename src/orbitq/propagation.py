@@ -367,3 +367,30 @@ def simulate_pass(
             )
         )
     return results
+
+
+def clock_doppler(
+    sat: Satrec,
+    station: GroundStation,
+    dt: datetime,
+    frequency_hz: float,
+    delta_s: float = 0.5,
+) -> tuple[float, float]:
+    """First-order Doppler shift and drift of a downlinked clock or carrier.
+
+    Returns ``(shift_hz, drift_hz_per_s)`` for a tone at ``frequency_hz``
+    transmitted by the satellite and received at the station at time ``dt``.
+    ``shift = -f ṙ / c`` (positive while approaching), and the drift is a
+    central finite difference of the shift over ``±delta_s``. This is how the
+    SOTA experiment (Takenaka et al. 2017) recovered its 10 MHz clock: about
+    ±200 Hz of shift and about −2 Hz/s drift for a 600 km LEO.
+    """
+    c_km_s = 299_792.458
+
+    def shift(t: datetime) -> float:
+        rr = compute_pass_geometry(sat, station, t)["range_rate_km_s"]
+        return float(-frequency_hz * rr / c_km_s)
+
+    d = timedelta(seconds=delta_s)
+    return shift(dt), (shift(dt + d) - shift(dt - d)) / (2.0 * delta_s)
+

@@ -23,7 +23,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev,qiskit,stim]"
       - name: Lint (ruff)
-        run: ruff check src tests examples
+        run: ruff check src tests examples scripts docs/examples paper
       - name: Type-check (mypy)
         run: mypy src
       - name: Run tests
@@ -50,6 +50,9 @@ jobs:
           /tmp/venv/bin/orbitq simulate --tle examples/iss.tle --station matera \
             --duration 600 --start 2024-01-01T15:07:00Z --output /tmp/pass.csv
           /tmp/venv/bin/orbitq benchmark --input /tmp/pass.csv --fading
+          # package data (historical TLEs) must be inside the wheel
+          /tmp/venv/bin/orbitq validate sota
+          /tmp/venv/bin/orbitq validate micius
       - uses: actions/upload-artifact@v4
         with:
           name: dist

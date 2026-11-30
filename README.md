@@ -207,26 +207,55 @@ Full derivations and citations: [`docs/physics.md`](docs/physics.md).
 * `docs/examples/02_comparing_ground_stations.ipynb`: station and weather comparison
 * `docs/examples/03_protocols_passes_and_qec.ipynb`: dark-pass planning, decoy BB84 and BBM92, and a decoded QEC memory over a pass
 * `docs/examples/04_validation_finite_key_and_night_sky.ipynb`: Micius validation, finite-key block sizes, aperture averaging and moonlight
+* `docs/examples/05_real_orbit_validation_sota_and_micius_campaign.ipynb`: SOCRATES/SOTA clock Doppler, the 23-orbit Micius campaign, and the measured decoy statistics
 * `examples/demo.py`: a script that runs every step from TLE to the exports
 
-## Validation against Micius
+## Validation against two real experiments (historical Space-Track orbits)
 
-`orbitq validate micius` re-runs the 19 Dec 2016 Micius → Xinglong decoy-BB84 pass
-(Liao et al., *Nature* 549, 43, 2017) with the published link parameters. The orbit
-is rebuilt from the published pass geometry, and one fitted parameter (the
-extinction, which lumps unmodelled losses) is matched to the measured detection total:
+Since v0.4 every validation run uses the **real orbit**: the last Space-Track element
+set published before the event. The element sets ship in `orbitq/data/historical_tles.json`
+and are rebuilt by `scripts/fetch_historical_tles.py`. No orbit is fitted.
+
+```bash
+orbitq validate micius           # Micius → Xinglong, 19 Dec 2016 (Liao et al., Nature 2017)
+orbitq validate micius-campaign  # all 23 orbits of Liao et al. Extended Data Table 2
+orbitq validate sota             # SOCRATES/SOTA → NICT Koganei, 5 Aug 2016 (Takenaka et al., Nat. Photon. 2017)
+```
+
+**Micius, 19 Dec 2016.** The link parameters are taken as published. One fitted parameter
+(the extinction, which lumps unmodelled losses) is matched to the measured detection total:
 
 | Quantity | Measured | OrbitQ, no fit | OrbitQ, 1-parameter fit |
 |---|---|---|---|
-| Detections (273 s) | 3.55 M | 9.88 M | 3.55 M *(fitted)* |
+| Peak elevation / min. range | 47.79° / 645.08 km | 47.82° / 645.35 km | same |
+| Detections (273 s) | 3.55 M | 9.79 M | 3.55 M *(fitted)* |
 | Sifted rate @ 645 km | ≈12 kbit/s | 29 kbit/s | 12.8 kbit/s |
-| Sifted rate @ 1200 km | ≈1 kbit/s | 7.3 kbit/s | 1.27 kbit/s |
-| QBER | 1.1 % | 0.8 % | 1.6 % |
-| Secure key (ε = 10⁻⁹) | 300,939 bits | 683 k | 138 k (Lim finite-key) / 488 k (asymptotic) |
+| Sifted rate @ 1200 km | ≈1 kbit/s | 7.3 kbit/s | 1.28 kbit/s |
+| QBER | 1.1 % | 0.74 % | 1.41 % |
+| Secure key (ε = 10⁻⁹) | 300,939 bits | 694 k | 153 k (Lim finite-key) / 507 k (asymptotic) |
 
-The rate falls from 645 km to 1200 km as measured (it is predicted, not fitted).
-The clear-sky default is optimistic by about 3×, so for real sites calibrate
-`extinction_per_km`. See [`docs/physics.md` §16](docs/physics.md).
+Feeding the *measured* decoy statistics (Extended Data Table 4) into OrbitQ's estimators
+gives 163 k (finite-key) to 498 k (asymptotic) bits, which brackets the published 300,939.
+
+**SOCRATES/SOTA, 5 Aug 2016.** This is a second satellite, a second ground station
+and a second team:
+
+| Quantity | Published | OrbitQ |
+|---|---|---|
+| Closest approach | 22:59:41.2 JST | +0.1 s |
+| Minimum range | 744 km | 744.6 km |
+| Range at link-budget epoch | 802 km | 802.4 km |
+| 10 MHz clock Doppler / drift | +96.5 Hz / −2.25 Hz/s (measured) | +89.7 Hz / −1.91 Hz/s |
+| Space loss Tx2 / Tx3 | −57.8 / −56.9 dB | −57.8 / −57.0 dB |
+
+**Micius campaign (23 orbits).** 12 rows match a real-TLE night pass:
+
+- 11 of them to ≤0.30 km and ≤0.03° (median 0.17 km); 08/03/2017 matches to 2 km.
+- Peak sifted rates, predicted out of sample with the single-night fit, have a median
+  model/measured ratio of 1.75 with ×1.44 scatter. Night-to-night weather is a real effect.
+- 11 rows match no Xinglong night pass. This is documented, not hidden.
+
+Details are in [`docs/physics.md` §16–18](docs/physics.md).
 
 ## Validation & software paper
 
@@ -244,7 +273,8 @@ the LaTeX source compiles with `tectonic paper/orbitq.tex`.
 | Decoy BB84, GYS benchmark (Ma et al. 2005) | max distance 140.6 km (paper: 140.55 km) |
 | Finite-key decoy BB84 (Lim et al. 2014 fibre model) | n_X = 10⁴: key to ≥125 km (paper ≈135 km); R(10⁹)/R(10⁷) at 100 km = 1.80 (paper ≈1.75) |
 | Moon ephemeris vs JPL DE421 | position ≤ 0.25°, illuminated fraction ≤ 0.01 |
-| Micius 2016 pass (Liao et al. 2017) | see table above |
+| Micius 2016 pass and 23-orbit campaign (Liao et al. 2017) | see tables above |
+| SOCRATES/SOTA pass (Takenaka et al. 2017) | TCA +0.1 s, range 0.6 km, clock Doppler 7 Hz |
 | BBM92, Micius-like 67 dB dual downlink | 1.2 coincidences/s, QBER 4 %, 0.3 bit/s asymptotic (experiment: 0.12 bit/s finite-key) |
 | Pass predictor vs 1 s brute-force scan | same passes, peak elevation within 0.05° |
 
@@ -261,6 +291,12 @@ the LaTeX source compiles with `tectonic paper/orbitq.tex`.
   and assumes the source is in the satellite.
 * SGP4 accuracy degrades over days to weeks away from the TLE epoch, so use fresh
   TLEs from CelesTrak.
+* A one-night calibration does not transfer perfectly. Across 11 further Micius nights
+  the peak rate is over-predicted by a median 1.75× with ×1.44 scatter. 11 of 23
+  campaign rows match no Xinglong night pass in the Space-Track elements.
+* Count rates are validated against one experiment only (Micius). For SOTA only
+  geometry, Doppler and the link-budget convention are compared, because tracking
+  instability dominated its received power.
 
 ## Project layout
 
@@ -274,10 +310,13 @@ src/orbitq/
 ├── exporters.py    # CSV / Qiskit / Stim export + Stim circuit injection
 ├── finite_key.py   # Finite-key decoy BB84 (Lim et al. 2014)
 ├── passes.py       # Pass prediction (AOS / TCA / LOS, illumination)
-├── presets.py      # Published mission configurations (Micius 2016 validation)
-└── solar.py        # Sun & moon position, twilight + moonlight sky background
-tests/              # 317 unit, property, validation & integration tests
-docs/physics.md     # Equations & literature citations
+├── presets.py      # Published experiments: Micius 2016 (+23-orbit campaign), SOCRATES/SOTA 2016
+├── solar.py        # Sun & moon position, twilight + moonlight sky background
+└── data/historical_tles.json  # Space-Track element sets used by the validations
+scripts/fetch_historical_tles.py  # Rebuilds data/historical_tles.json from the public archive
+tests/              # 368 unit, property, validation & integration tests (Python 3.10–3.13)
+docs/physics.md     # Equations & literature citations (24 references)
+paper/              # IEEE-style software paper (orbitq.tex/pdf) + JOSS-style paper.md
 ```
 
 ## Testing
@@ -286,6 +325,12 @@ docs/physics.md     # Equations & literature citations
 pip install -e ".[dev]"
 pytest
 ```
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Every physical model needs a reference and a
+test against a published number. New validation experiments must use historical
+orbital elements, not fitted orbits.
 
 ## Citation
 

@@ -374,34 +374,64 @@ def benchmark(
         )
 
 
+VALIDATION_EXPERIMENTS = ("micius", "micius-campaign", "sota")
+
+
 @app.command()
 def validate(
-    experiment: str = typer.Argument("micius", help="Published experiment to reproduce (micius)"),
+    experiment: str = typer.Argument(
+        "micius", help="Published experiment: micius | micius-campaign | sota"
+    ),
     fitted: bool = typer.Option(
         True, "--fitted/--no-fit",
-        help="Use the one-parameter extinction fit (default) or the clear-night default with no fit",
+        help="Micius: use the one-parameter extinction fit (default) or the clear-night default",
     ),
 ):
-    """Compare OrbitQ with published measurements (Micius–Xinglong, 19 Dec 2016)."""
-    from orbitq.presets import (
-        MICIUS_2016_FITTED_EXTINCTION,
-        MICIUS_2016_MEASURED,
-        micius_2016_comparison,
-    )
+    """Compare OrbitQ with published satellite experiments, using historical Space-Track TLEs.
 
-    if experiment.lower() != "micius":
-        raise typer.BadParameter(f"Unknown experiment {experiment!r} (available: micius)")
-    alpha = MICIUS_2016_FITTED_EXTINCTION if fitted else None
-    c = micius_2016_comparison(extinction_per_km=alpha)
-    m = MICIUS_2016_MEASURED
-    table = Table(title="Micius → Xinglong, 19 Dec 2016 (Liao et al., Nature 549, 43, 2017)")
+    \b
+    micius           Micius → Xinglong decoy BB84, 19 Dec 2016 (Liao et al., Nature 2017)
+    micius-campaign  All 23 Micius orbits of Extended Data Table 2 (out-of-sample rates)
+    sota             SOCRATES/SOTA → NICT Koganei, 5 Aug 2016 (Takenaka et al., Nat. Photon. 2017)
+    """
+    exp = experiment.lower()
+    if exp == "micius":
+        _validate_micius(fitted)
+    elif exp == "micius-campaign":
+        _validate_micius_campaign(fitted)
+    elif exp == "sota":
+        _validate_sota()
+    else:
+        raise typer.BadParameter(
+            f"Unknown experiment {experiment!r} (available: {', '.join(VALIDATION_EXPERIMENTS)})"
+        )
+
+
+def _ratio_table(title: str) -> Table:
+    table = Table(title=title)
     table.add_column("Quantity")
     table.add_column("Measured", justify="right")
     table.add_column("OrbitQ", justify="right")
     table.add_column("Ratio", justify="right")
+    return table
+
+
+def _validate_micius(fitted: bool) -> None:
+    from orbitq.presets import (
+        MICIUS_2016_FITTED_EXTINCTION,
+        MICIUS_2016_MEASURED,
+        micius_2016_comparison,
+        micius_measured_key_check,
+    )
+
+    alpha = MICIUS_2016_FITTED_EXTINCTION if fitted else None
+    c = micius_2016_comparison(extinction_per_km=alpha)
+    m = MICIUS_2016_MEASURED
+    table = _ratio_table("Micius → Xinglong, 19 Dec 2016 (Liao et al., Nature 549, 43, 2017)")
     rows = [
-        ("Window ≤ 1200 km (s) *", m["duration_s"], c["window_s"], "{:.0f}"),
-        ("Minimum range (km) *", m["min_range_km"], c["min_range_km"], "{:.0f}"),
+        ("Window ≤ 1200 km (s)", m["duration_s"], c["window_s"], "{:.0f}"),
+        ("Peak elevation (°)", m["max_elevation_deg"], c["max_elevation_deg"], "{:.2f}"),
+        ("Minimum range (km)", m["min_range_km"], c["min_range_km"], "{:.1f}"),
         ("Diffraction loss @1200 km (dB) *", m["diffraction_loss_1200km_db"], c["geometric_loss_1200km_db"], "{:.1f}"),
         ("Detections" + (" *" if fitted else ""), m["detections"], c["detections"], "{:.3g}"),
         ("Sifted bits", m["sifted_bits"], c["sifted_bits"], "{:.3g}"),
@@ -413,12 +443,91 @@ def validate(
     for name, meas, model, fmt in rows:
         table.add_row(name, fmt.format(meas), fmt.format(model), f"{model / meas:.2f}")
     console.print(table)
-    ext = (f"fitted α = {alpha:.4f} /km (zenith T = 0.48) to the detection total" if alpha
+    k = micius_measured_key_check()
+    console.print(
+        f"Measured decoy statistics (ED Table 4) → OrbitQ estimators: finite-key "
+        f"{k['finite_key_bits']:,.0f} ≤ published {k['published_key_bits']:,.0f} ≤ asymptotic "
+        f"{k['asymptotic_key_bits']:,.0f} bits"
+    )
+    ext = (f"fitted α = {alpha:.4f} /km to the detection total" if alpha
            else "clear-night default (no fitted parameter)")
     console.print(
-        f"[dim]Rows marked * are inputs/calibrations, not predictions. Extinction: {ext}. "
-        "Orbit reconstructed from the published geometry. Secure key: Lim et al. (2014) bound, "
-        f"X basis only; asymptotic GLLP (both bases) gives {c['asymptotic_key_bits']:.3g} bits.[/dim]"
+        f"[dim]Rows marked * are calibrations, not predictions. Extinction: {ext}. "
+        "Orbit: Space-Track TLE, epoch 2016-12-19 13:39 UTC. Secure key: Lim et al. (2014), "
+        f"X basis only; asymptotic GLLP gives {c['asymptotic_key_bits']:.3g} bits.[/dim]"
+    )
+
+
+def _validate_micius_campaign(fitted: bool) -> None:
+    from orbitq.presets import (
+        MICIUS_2016_FITTED_EXTINCTION,
+        campaign_summary,
+        micius_campaign_comparison,
+    )
+
+    rows = micius_campaign_comparison(MICIUS_2016_FITTED_EXTINCTION if fitted else None)
+    table = Table(title="Micius campaign, Liao et al. 2017 Extended Data Table 2 (23 orbits)")
+    for col in ("Date", "El° pub/model", "Range km pub/model", "Peak kbps pub/model",
+                "Mean kbps pub/model"):
+        table.add_column(col, justify="right")
+    for r in rows:
+        if r["matched"]:
+            table.add_row(
+                r["date"], f"{r['max_elevation_deg']:.2f} / {r['model_max_elevation_deg']:.2f}",
+                f"{r['min_range_km']:.1f} / {r['model_min_range_km']:.1f}",
+                f"{r['peak_sifted_kbps']:.1f} / {r['model_peak_sifted_kbps']:.1f}",
+                f"{r['mean_sifted_kbps']:.1f} / {r['model_mean_sifted_kbps']:.1f}",
+            )
+        else:
+            table.add_row(r["date"], f"{r['max_elevation_deg']:.2f} / —",
+                          f"{r['min_range_km']:.1f} / —", f"{r['peak_sifted_kbps']:.1f} / —",
+                          f"{r['mean_sifted_kbps']:.1f} / —", style="dim")
+    console.print(table)
+    s = campaign_summary(rows)
+    console.print(
+        f"Geometry: {s['n_matched']:.0f}/{s['n_rows']:.0f} orbits matched to a real-TLE night pass "
+        f"(median |Δrange| {s['median_abs_range_err_km']:.2f} km, max {s['max_abs_range_err_km']:.1f} km, "
+        f"max |Δel| {s['max_abs_elevation_err_deg']:.2f}°).\n"
+        f"Peak rate (out of sample): median model/measured {s['median_peak_ratio']:.2f}, "
+        f"scatter ×{s['peak_ratio_scatter_factor']:.2f}, "
+        f"{s['fraction_within_factor_2']:.0%} within a factor 2."
+    )
+    console.print(
+        "[dim]Unmatched rows have no Xinglong night pass with the published elevation and range "
+        "in the Space-Track elements for that date (±1 day). Possible causes: misprints, or "
+        "another receiving site. Rates use the 19 Dec fit, so night-to-night weather "
+        "and alignment changes appear as scatter.[/dim]"
+    )
+
+
+def _validate_sota() -> None:
+    from orbitq.presets import SOTA_2016_MEASURED, sota_2016_comparison
+
+    c = sota_2016_comparison()
+    m = SOTA_2016_MEASURED
+    table = _ratio_table("SOCRATES/SOTA → NICT Koganei, 5 Aug 2016 (Takenaka et al., Nat. Photon. 11, 502, 2017)")
+    rows = [
+        ("Minimum range (km)", m["min_range_km"], c["min_range_km"], "{:.1f}"),
+        ("Range @22:59:00 JST (km)", m["range_at_225900_km"], c["range_at_225900_km"], "{:.1f}"),
+        ("Clock Doppler @22:59:00 (Hz)", m["clock_doppler_hz_225900"], c["clock_doppler_hz"], "{:+.1f}"),
+        ("Clock drift @22:59:00 (Hz/s)", m["clock_drift_hz_s_225900"], c["clock_drift_hz_s"], "{:+.2f}"),
+        ("Space loss Tx2 (dB)", m["coupling_loss_db"]["Tx2"], c["coupling_loss_tophat_db_Tx2"], "{:.1f}"),
+        ("Space loss Tx3 (dB)", m["coupling_loss_db"]["Tx3"], c["coupling_loss_tophat_db_Tx3"], "{:.1f}"),
+    ]
+    for name, meas, model, fmt in rows:
+        table.add_row(name, fmt.format(meas), fmt.format(model), f"{model / meas:.2f}")
+    console.print(table)
+    console.print(
+        f"Closest approach: OrbitQ − published = {c['tca_offset_s']:+.1f} s "
+        f"(peak elevation {c['max_elevation_deg']:.1f}°). Gaussian-beam space loss "
+        f"(OrbitQ default): Tx2 {c['coupling_loss_gaussian_db_Tx2']:.1f} dB, "
+        f"Tx3 {c['coupling_loss_gaussian_db_Tx3']:.1f} dB."
+    )
+    console.print(
+        "[dim]Orbit: Space-Track TLE for NORAD 39768, epoch 2016-08-05 00:53 UTC, so ~13 h of "
+        "propagation. The measured Doppler includes the SOTA oscillator offset; drift is "
+        "measured over a 1 s window. Space loss uses the paper's convention (uniform cone, "
+        "full angle = FWHM). Count rates are not compared because tracking dominated them.[/dim]"
     )
 
 

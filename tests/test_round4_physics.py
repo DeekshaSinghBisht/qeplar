@@ -167,11 +167,12 @@ class TestConfigWiring:
     def test_moon_raises_auto_background(self):
         from orbitq.presets import micius_2016_station, micius_2016_tle
 
-        kw = {"start_time_utc": datetime(2016, 12, 19, 16, 44, tzinfo=timezone.utc), "duration_s": 60,
+        kw = {"start_time_utc": datetime(2016, 12, 19, 16, 52, tzinfo=timezone.utc), "duration_s": 60,
                   "step_s": 30, "weather": WeatherProfile.AUTO, "min_elevation_deg": 0}
         with_moon = simulate_pass(micius_2016_tle(), micius_2016_station(), **kw)
         no_moon = simulate_pass(micius_2016_tle(), micius_2016_station(), include_moon=False, **kw)
         assert all(a.background_rate_hz > b.background_rate_hz for a, b in zip(with_moon, no_moon))
+        assert len(with_moon) > 0
 
     def test_xinglong_builtin(self):
         st = get_builtin_station("Xinglong")

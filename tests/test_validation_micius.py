@@ -25,11 +25,14 @@ def unfitted():
     return micius_2016_comparison(None)
 
 
-class TestReconstructedGeometry:
+class TestRealOrbitGeometry:
     def test_tle_is_valid(self):
+        from sgp4.api import Satrec
+
         l1, l2 = micius_2016_tle()
         assert l1.startswith("1 41731") and l2.startswith("2 41731")
         assert len(l1) == len(l2) == 69
+        assert Satrec.twoline2rv(l1, l2).error == 0
 
     def test_pass_geometry_matches_paper(self):
         from datetime import datetime, timezone
@@ -38,9 +41,11 @@ class TestReconstructedGeometry:
                         datetime(2016, 12, 19, 16, 0, tzinfo=timezone.utc), duration_s=3600,
                         min_elevation_deg=10)
         assert len(p) == 1
-        assert p[0].min_range_km == pytest.approx(645, abs=3)
+        # Extended Data Table 2: 47.79°, 645.08 km (no orbit fitting)
+        assert p[0].min_range_km == pytest.approx(645.08, abs=1.0)
+        assert p[0].max_elevation_deg == pytest.approx(47.79, abs=0.2)
         assert p[0].illumination == "night"
-        assert p[0].tca_utc.hour == 16  # 00:4x Beijing time
+        assert (p[0].tca_utc.hour, p[0].tca_utc.minute) == (16, 52)  # 00:52 Beijing time
 
     def test_window_and_diffraction(self, fitted):
         assert fitted["window_s"] == pytest.approx(MICIUS_2016_MEASURED["duration_s"], abs=3)
@@ -82,6 +87,23 @@ class TestUnfitted:
         assert 2 < ratio < 4
 
 
+def test_measured_background_option():
+    m = micius_2016_comparison(MICIUS_2016_FITTED_EXTINCTION, background="measured")
+    model = micius_2016_comparison(MICIUS_2016_FITTED_EXTINCTION)
+    assert m["detections"] == pytest.approx(model["detections"], rel=0.05)
+    assert m["qber"] < model["qber"]
+    with pytest.raises(ValueError):
+        micius_2016_comparison(background="bogus")
+
+
+def test_measured_key_check_brackets_published():
+    from orbitq.presets import micius_measured_key_check
+
+    k = micius_measured_key_check()
+    assert k["finite_key_bits"] < k["published_key_bits"] < k["asymptotic_key_bits"]
+    assert k["asymptotic_key_per_pulse"] == pytest.approx(1.82e-5, rel=0.02)
+
+
 def test_preset_constants():
     assert MICIUS_2016["mu"] == (0.8, 0.1, 0.0)
     assert sum(MICIUS_2016["p"]) == pytest.approx(1.0)
@@ -103,7 +125,7 @@ def test_cli_benchmark_finite_key(tmp_path):
     from orbitq import simulate_pass, write_pass_csv
 
     res = simulate_pass(micius_2016_tle(), micius_2016_station(),
-                        start_time_utc=datetime(2016, 12, 19, 16, 40, tzinfo=timezone.utc),
+                        start_time_utc=datetime(2016, 12, 19, 16, 48, tzinfo=timezone.utc),
                         duration_s=420, step_s=5, wavelength_nm=848.6, system_efficiency=0.08,
                         beam_divergence_urad=7.41, min_elevation_deg=10)
     csv = tmp_path / "micius.csv"
