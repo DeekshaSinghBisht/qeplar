@@ -8,3 +8,10 @@ __pycache__/
 .hypothesis/
 .coverage
 .venv/
+
+# large ephemeris used only by paper/make_figures.py
+paper/de421.bsp
+# LaTeX build products
+paper/*.aux
+paper/*.log
+paper/*.out

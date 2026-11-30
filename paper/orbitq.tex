@@ -1,0 +1,327 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{siunitx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\lstset{basicstyle=\ttfamily\scriptsize, columns=fullflexible, keepspaces=true,
+        frame=none, xleftmargin=0.5em, breaklines=true}
+\sisetup{group-separator={,}}
+
+\begin{document}
+
+\title{OrbitQ: An Open-Source Python Library Mapping Satellite Orbits to Time-Dependent Quantum Channel Models}
+
+\author{\IEEEauthorblockN{OrbitQ Contributors}
+\IEEEauthorblockA{\url{https://github.com/orbitq/orbitq}}}
+
+\maketitle
+
+\begin{abstract}
+Designing satellite quantum key distribution (QKD) and entanglement-distribution
+networks requires translating orbital mechanics into quantum channel parameters,
+a step that is today re-implemented ad hoc by nearly every research group.
+We present \textsc{OrbitQ}, a pip-installable, typed and tested Python library
+that takes a Two-Line Element set, a ground station and an atmospheric profile,
+and produces the time-dependent transmittance $\eta(t)$, background photon rate
+and equivalent depolarizing probability of the downlink. The pipeline combines
+SGP4 propagation, Gaussian-beam geometric loss, Beer--Lambert extinction,
+Hufnagel--Valley turbulence (Fried parameter and downlink scintillation),
+solar-position-aware sky background and an asymptotic BB84 key-rate model with
+optional log-normal fading. Results are exported as CSV time series, Qiskit Aer
+noise models and Stim noise schedules. We validate the geometry against Skyfield
+(\SI{0.0004}{\degree} elevation, \SI{2.5}{m} range agreement), the solar model against
+the JPL DE421 ephemeris (\SI{0.005}{\degree}), and both simulator exporters
+statistically against closed-form predictions. A case study shows that
+automatically accounting for solar illumination can turn an apparently
+excellent pass (\num{8.5e7} key bits) into zero usable key.
+\end{abstract}
+
+\begin{IEEEkeywords}
+quantum key distribution, satellite communication, channel modeling,
+astrodynamics, quantum software, noise models
+\end{IEEEkeywords}
+
+% ---------------------------------------------------------------------------
+\section{Introduction}
+
+Satellite links are the most promising route to global-scale quantum
+communication: single-photon exchange with low-Earth-orbit (LEO) satellites has
+been demonstrated from Matera~\cite{vallone2015}, and the Micius mission
+distributed entanglement over \SI{1200}{km}~\cite{yin2017}. Mission and protocol
+studies all need the same ingredient: the quantum channel seen by a ground
+station as a function of time during a pass~\cite{bourgoin2013,villoresi2008}.
+Producing it requires two communities' tools at once: orbit propagation and
+topocentric geometry on one side, atmospheric optics and quantum-information
+mappings on the other. In practice each team writes custom scripts, which are
+rarely tested, shared or comparable across papers.
+
+\textsc{OrbitQ} packages this pipeline as research infrastructure. Its design goals are
+(i) \emph{correctness}, with every model documented with equations and
+references, and cross-validated where independent implementations exist;
+(ii) \emph{reproducibility}, with no runtime downloads, validated inputs
+(Pydantic) and deterministic outputs; and
+(iii) \emph{interoperability}, exporting directly to the circuit simulators used
+for protocol and fault-tolerance studies (Qiskit Aer, Stim~\cite{gidney2021}).
+
+% ---------------------------------------------------------------------------
+\section{Architecture and Usage}
+
+The library is organised as a linear pipeline of pure, separately tested
+modules (Fig.~\ref{fig:pass} shows its output for one pass):
+\texttt{propagation} (SGP4, frames, pass geometry) $\rightarrow$
+\texttt{atmosphere} (loss and turbulence) $\rightarrow$
+\texttt{solar} (illumination) $\rightarrow$
+\texttt{channel} (quantum mapping, key rates) $\rightarrow$
+\texttt{exporters} (CSV, Qiskit, Stim). The \texttt{models} module defines
+validated configuration and result schemas, and \texttt{cli} exposes four
+Typer commands:
+
+\begin{lstlisting}
+orbitq simulate --tle iss.tle --station matera \
+    --duration 600 --weather auto --output pass.csv
+orbitq export -i pass.csv --format qiskit -o noise.json
+orbitq export -i pass.csv --format stim   -o pass.stim
+orbitq benchmark -i pass.csv --protocol bb84 --fading
+\end{lstlisting}
+
+\noindent The equivalent Python API returns a list of \texttt{PassResult}
+records (13 fields per time step, including elevation, slant range, Doppler
+shift, $\eta$, $R_{bg}$, $p_{err}$, $r_0$, $\sigma_I^2$ and the solar elevation).
+Core dependencies are limited to NumPy, \texttt{sgp4}, Pydantic, Typer and Rich;
+Qiskit, Stim and Skyfield are optional extras. The test suite (173 unit,
+property-based~\cite{hypothesis} and integration tests) runs in CI on
+Python~3.10--3.13 together with \texttt{ruff} and \texttt{mypy}.
+
+% ---------------------------------------------------------------------------
+\section{Physical Models}
+
+\textbf{Geometry.} TLEs are propagated with SGP4~\cite{vallado2013}; TEME
+states are rotated to the Earth-fixed frame by Greenwich mean sidereal time,
+with the velocity transport term $-\boldsymbol\omega\times\mathbf r$, and
+projected onto the station's WGS84 East--North--Up frame. This yields
+elevation $\theta$, azimuth, slant range $L$, range rate $\dot L$ and Doppler
+shift $\Delta f=-\dot L f_0/c$.
+
+\textbf{Loss.} For a Gaussian beam of $1/e^2$ half-angle divergence
+$\theta_d$ and a receiver of radius $a$,
+$\eta_{geo}=1-\exp[-2a^2/(\theta_d L)^2]$. Atmospheric extinction is integrated
+through an exponential layer of scale height $H\approx\SI{6}{km}$,
+$\eta_{atm}=\exp[-\alpha\min(L,H/\sin\theta)]$, so only the lower atmosphere
+attenuates. Weather profiles set $\alpha$ (\SIrange{0.02}{0.5}{km^{-1}} at
+\SI{810}{nm}). The total transmittance is
+$\eta=\eta_{geo}\,\eta_{atm}\,\eta_{sys}$.
+
+\textbf{Turbulence.} The Hufnagel--Valley profile $C_n^2(h)$~\cite{hufnagel1974,valley1980}
+gives the Fried parameter
+$r_0=[0.423k^2\sec\zeta\int C_n^2\,dh]^{-3/5}$ and the downlink plane-wave Rytov
+variance $\sigma_R^2=2.25k^{7/6}\sec^{11/6}\zeta\int C_n^2(h)h^{5/6}dh$, mapped
+to the scintillation index by the weak-to-strong expression of Andrews and
+Phillips~\cite{andrews2005}. For the default profile at \SI{810}{nm},
+$r_0=\SI{11}{cm}$ at zenith (\SI{6.2}{cm} at \SI{500}{nm}, consistent with the
+HV-5/7 benchmark) and $\sigma_I^2$ rises from 0.12 at zenith to 1.1 at
+\SI{10}{\degree} elevation (Fig.~\ref{fig:turb}, left).
+
+\textbf{Background and illumination.} The sky count rate scales a reference
+rate (\SI{1}{kHz} for a \SI{1}{m}, \SI{50}{\micro rad}, \SI{1}{nm} receiver,
+which we verified radiometrically) with aperture, field of view, bandwidth and an
+illumination factor $S$. With \texttt{-{}-weather auto}, OrbitQ computes the solar
+elevation at each step with the Meeus algorithm~\cite{meeus1998} and sets
+$S(\theta_\odot)$ by log-linear interpolation from 1 (sun below
+\SI{-18}{\degree}) through twilight, following measured sky-brightness
+gradients~\cite{patat2006}, to $3\times10^4$ in daylight.
+
+\textbf{Quantum mapping.} Signal counts $S=R_{src}\eta$ compete with background
+$B=R_{bg}$. Each background click fully randomises the qubit, giving
+$p_{err}=B/(S+B)$ and $\mathrm{QBER}=p_{err}/2$. The asymptotic BB84 rate
+is $R=\tfrac12 R_{src}\eta\,[1-(1+f)h_2(\mathrm{QBER})]$ with $f=1.1$, clipped at
+the 11\% threshold~\cite{shor2000}. With fading enabled, $\eta$ is log-normal
+with mean $\bar\eta$ and normalised variance $\sigma_I^2$, and
+$\langle R\rangle=\mathbb E_\eta[R(\eta)]$ is evaluated by 48-point
+Gauss--Hermite quadrature. Because $R(\eta)$ is clipped, fading lowers the
+transmittance needed for \SI{1}{bit/s} from $3.9\times10^{-5}$ to
+$4.9\times10^{-6}$ at $\sigma_I^2=1.1$ (Fig.~\ref{fig:turb}, right), in line
+with Vasylyev \emph{et al.}~\cite{vasylyev2016}. This benefit assumes each
+fading realisation is processed separately; block processing recovers
+$R(\bar\eta)$, and OrbitQ reports both figures.
+
+% ---------------------------------------------------------------------------
+\section{Validation}
+
+Table~\ref{tab:val} summarises the checks; all are reproduced by
+\texttt{paper/make\_figures.py} and most run in CI.
+The geometry agrees with Skyfield's independent topocentric implementation over
+a full ISS pass. This cross-check exposed, and led us to fix, a missing
+$\boldsymbol\omega\times\mathbf r$ term that had biased the range rate by up to
+\SI{286}{m/s}. Simulator exports are checked statistically
+(Fig.~\ref{fig:val}): OrbitQ's $p_{err}$ is converted to Stim's Pauli
+parametrisation ($p_{\rm stim}=\tfrac34p_{err}$, since \texttt{DEPOLARIZE1(3/4)}
+is the fully depolarizing channel), and to Qiskit's
+\texttt{depolarizing\_error}, whose convention matches $p_{err}$ directly.
+Sampled error rates deviate from the closed-form predictions by at most
+\SI{2.0}{\sigma} (Stim) and \SI{0.8}{\sigma} (Aer) over 14 time steps with
+$10^5$ shots each. Replaying the whole 80-step schedule on a stored qubit gives
+a flip probability of 0.1840 against the exact 0.1843.
+
+\begin{table}[t]
+\caption{Validation summary (ISS pass over Matera, 1~Jan 2024).}
+\label{tab:val}
+\centering\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+Quantity & Reference & Max.\ deviation \\
+\midrule
+Elevation / azimuth & Skyfield 1.55 & \SI{0.0004}{\degree} / \SI{0.017}{\degree} \\
+Slant range / range rate & Skyfield 1.55 & \SI{2.5}{m} / \SI{4}{cm/s} \\
+Solar elevation & JPL DE421 & \SI{0.005}{\degree} \\
+$\dot L$ vs.\ $dL/dt$ & finite difference & $<\SI{2}{m/s}$ (test) \\
+Stim schedule & $p_{err}/2$ (binomial) & \SI{2.0}{\sigma} \\
+Aer noise model & $p-p^2/2$ (binomial) & \SI{0.8}{\sigma} \\
+$r_0$ (\SI{500}{nm}, zenith) & HV-5/7 $\approx\SI{5}{cm}$ & \SI{6.2}{cm} \\
+Night background & radiometric estimate & \SI{0.94}{kHz} vs \SI{1}{kHz} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_validation.pdf}
+\caption{Exporter validation: per-step error rates sampled from Stim (single
+stored qubit) and from Qiskit Aer (Bell pair) under OrbitQ-generated noise,
+compared with closed-form predictions.}
+\label{fig:val}
+\end{figure}
+
+% ---------------------------------------------------------------------------
+\section{Case Studies}
+
+\textbf{A single pass.} Fig.~\ref{fig:pass} shows a near-overhead ISS pass
+(peak \SI{88.9}{\degree}, \SI{418}{km}) over Matera with a \SI{1}{m} receiver. Link
+loss varies from \SI{32.3}{dB} at \SI{10}{\degree} elevation (\SI{1477}{km}) to
+\SI{19.0}{dB} at culmination and is dominated by geometric loss. Under a
+clear-night assumption the pass yields $8.5\times10^7$ secret bits, or
+$2.4\times10^7$ in haze. The sun, however, is at
+\SIrange{2.3}{3.4}{\degree} during this pass. With \texttt{-{}-weather auto} the
+background rises from \SI{1.1}{kHz} to \SI{12}{MHz}, the QBER exceeds the
+threshold and the key yield is \emph{zero}. The CLI flags such cases
+automatically when a night-time profile is chosen while the sun is above
+\SI{-12}{\degree}.
+
+\textbf{Station comparison.} Over 24~hours from the TLE epoch, every station
+sees 22--31 minutes of the ISS above \SI{10}{\degree}. Assuming darkness, every
+station would gather $1.4$--$2.4\times10^8$ bits. With the true sun, Matera,
+Graz and Tsinghua obtain none, Bhubaneswar $1.8\times10^6$ (twilight passes
+only), and only Canberra, with \SI{17}{min} of dark-sky passes, retains a
+substantial $6.9\times10^7$ bits. Station rankings, and therefore network design
+conclusions, depend on illumination as much as on geometry, which motivates
+modelling it by default.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.93\columnwidth]{fig_pass.pdf}
+\caption{ISS pass over Matera (1~Jan 2024, from 15:09:50~UTC). Top: satellite and
+solar elevation. Middle: link-loss budget. Bottom: BB84 secret-key rate for
+fixed night-time profiles. With the true solar elevation the rate is zero.}
+\label{fig:pass}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_turbulence.pdf}
+\caption{Left: downlink scintillation index and Fried parameter versus elevation
+(HV profile). Right: BB84 key rate versus mean transmittance for several
+scintillation strengths (per-realisation processing).}
+\label{fig:turb}
+\end{figure}
+
+% ---------------------------------------------------------------------------
+\section{Limitations and Outlook}
+
+OrbitQ~0.1 deliberately favours transparent, first-order models. The background
+is a scaled reference model rather than radiative transfer, and moonlight and
+sun--target separation are not included. Fading uses the point-receiver
+scintillation index without aperture averaging, and is therefore conservative,
+and beam wander and pointing jitter are not modelled. Key rates are asymptotic
+BB84 without finite-key or decoy-state analysis. Planned extensions are
+decoy-state and entanglement-based (BBM92) protocols, finite-key bounds,
+multi-satellite scheduling over constellations, and time-dependent noise schedules
+for surface-code memory experiments in Stim.
+
+\section{Availability}
+
+OrbitQ is MIT-licensed and installable with \texttt{pip install orbitq}
+(extras: \texttt{[qiskit,stim,skyfield]}). The repository contains the full
+physics documentation (\texttt{docs/physics.md}), tutorial notebooks, and the
+script that regenerates every figure and number in this paper.
+
+% ---------------------------------------------------------------------------
+\begin{thebibliography}{99}\footnotesize
+
+\bibitem{vallone2015}
+G.~Vallone \emph{et al.}, ``Experimental satellite quantum communications,''
+\emph{Phys. Rev. Lett.}, vol.~115, p.~040502, 2015.
+
+\bibitem{yin2017}
+J.~Yin \emph{et al.}, ``Satellite-based entanglement distribution over 1200
+kilometers,'' \emph{Science}, vol.~356, pp.~1140--1144, 2017.
+
+\bibitem{bourgoin2013}
+J.-P. Bourgoin \emph{et al.}, ``A comprehensive design and performance analysis
+of low Earth orbit satellite quantum communication,'' \emph{New J. Phys.},
+vol.~15, p.~023006, 2013.
+
+\bibitem{villoresi2008}
+P.~Villoresi \emph{et al.}, ``Experimental verification of the feasibility of a
+quantum channel between space and Earth,'' \emph{New J. Phys.}, vol.~10,
+p.~033038, 2008.
+
+\bibitem{gidney2021}
+C.~Gidney, ``Stim: a fast stabilizer circuit simulator,'' \emph{Quantum},
+vol.~5, p.~497, 2021.
+
+\bibitem{hypothesis}
+D.~R. MacIver, Z.~Hatfield-Dodds \emph{et al.}, ``Hypothesis: A new approach to
+property-based testing,'' \emph{J. Open Source Softw.}, vol.~4, no.~43,
+p.~1891, 2019.
+
+\bibitem{vallado2013}
+D.~A. Vallado, \emph{Fundamentals of Astrodynamics and Applications}, 4th~ed.
+Hawthorne, CA, USA: Microcosm Press, 2013.
+
+\bibitem{hufnagel1974}
+R.~E. Hufnagel, ``Variations of atmospheric turbulence,'' in \emph{Topical
+Meeting on Optical Propagation through Turbulence}, OSA, 1974.
+
+\bibitem{valley1980}
+G.~C. Valley, ``Isoplanatic degradation of tilt correction and short-term
+imaging systems,'' \emph{Appl. Opt.}, vol.~19, pp.~574--577, 1980.
+
+\bibitem{andrews2005}
+L.~C. Andrews and R.~L. Phillips, \emph{Laser Beam Propagation through Random
+Media}, 2nd~ed. Bellingham, WA, USA: SPIE Press, 2005.
+
+\bibitem{meeus1998}
+J.~Meeus, \emph{Astronomical Algorithms}, 2nd~ed. Richmond, VA, USA:
+Willmann-Bell, 1998.
+
+\bibitem{patat2006}
+F.~Patat, O.~S. Ugolnikov, and O.~V. Postylyakov, ``UBVRI twilight sky
+brightness at ESO-Paranal,'' \emph{Astron. Astrophys.}, vol.~455,
+pp.~385--393, 2006.
+
+\bibitem{shor2000}
+P.~W. Shor and J.~Preskill, ``Simple proof of security of the BB84 quantum key
+distribution protocol,'' \emph{Phys. Rev. Lett.}, vol.~85, pp.~441--444, 2000.
+
+\bibitem{vasylyev2016}
+D.~Vasylyev, A.~A. Semenov, and W.~Vogel, ``Atmospheric quantum channels with
+weak and strong turbulence,'' \emph{Phys. Rev. Lett.}, vol.~117, p.~090501,
+2016.
+
+\end{thebibliography}
+
+\end{document}

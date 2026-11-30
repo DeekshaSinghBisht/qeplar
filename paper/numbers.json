@@ -1,0 +1,82 @@
+{
+  "pass": {
+    "peak_elev": 88.88855152347053,
+    "peak_range_km": 418.39620552851875,
+    "peak_loss_db": 19.035480921166737,
+    "low_elev": 10.218012927920798,
+    "low_range_km": 1476.600182588418,
+    "low_loss_db": 32.348664308781565,
+    "sun_min": 2.349182401440387,
+    "sun_max": 3.3840624022777313,
+    "bits_night": 85455363.98167625,
+    "bits_night_fading": 85525936.86842114,
+    "bits_hazy": 24158565.036633965,
+    "bits_auto": 0.0,
+    "bg_night": 1100.0,
+    "bg_auto_peak": 12453887.010188688
+  },
+  "turbulence": {
+    "sigma_zenith_810": 0.12454667128220953,
+    "sigma_30_810": 0.39758214076229603,
+    "sigma_10_810": 1.1192518677642171,
+    "r0_zenith_810_cm": 11.089900236186878,
+    "r0_zenith_500_cm": 6.215980191678705,
+    "eta_thr_0": 3.896257595508952e-05,
+    "eta_thr_0.4": 9.783576031469253e-06,
+    "eta_thr_1.1": 4.916691036801691e-06,
+    "atm_zenith_clear": 0.8869204367171575,
+    "geo_500km": 0.019801326693244747
+  },
+  "validation": {
+    "stim_max_z": 2.0188608184455066,
+    "aer_max_z": 0.8263538309959587,
+    "n_points": 14,
+    "full_flip_sampled": 0.184045,
+    "full_flip_expected": 0.18429083526689816,
+    "shots_per_point": 100000
+  },
+  "skyfield": {
+    "elev": 0.0003645708165720407,
+    "az": 0.016694222084908006,
+    "range_m": 2.4617275616947154,
+    "rr_mm_s": 42.55279882312002,
+    "sun_deg": 0.004509925632204315
+  },
+  "stations": [
+    {
+      "station": "Canberra",
+      "visible_min": 28.333333333333332,
+      "dark_min": 16.666666666666668,
+      "bits_real": 69409017.97007897,
+      "bits_dark": 154874142.7650449
+    },
+    {
+      "station": "Bhubaneswar",
+      "visible_min": 22.0,
+      "dark_min": 0.0,
+      "bits_real": 1847051.9247227374,
+      "bits_dark": 140445593.35073853
+    },
+    {
+      "station": "Matera",
+      "visible_min": 27.666666666666668,
+      "dark_min": 0.0,
+      "bits_real": 0.0,
+      "bits_dark": 179211636.66281193
+    },
+    {
+      "station": "Graz",
+      "visible_min": 31.0,
+      "dark_min": 0.0,
+      "bits_real": 0.0,
+      "bits_dark": 243898844.1628103
+    },
+    {
+      "station": "Tsinghua",
+      "visible_min": 28.333333333333332,
+      "dark_min": 0.0,
+      "bits_real": 0.0,
+      "bits_dark": 195556574.1512919
+    }
+  ]
+}

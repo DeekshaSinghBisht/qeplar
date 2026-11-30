@@ -239,7 +239,7 @@ signal counts are linear in η. `orbitq benchmark --fading` reports both.
 
 [4] P. Villoresi, T. Jennewein, F. Tamburini, et al., "Experimental
     verification of the feasibility of a quantum channel between
-    satellite and ground," *New J. Phys.* **10**, 033038 (2008).
+    space and Earth," *New J. Phys.* **10**, 033038 (2008).
 
 [5] R. E. Hufnagel, "Variations of atmospheric turbulence," in *Digest
     of Technical Papers, Topical Meeting on Optical Propagation through
