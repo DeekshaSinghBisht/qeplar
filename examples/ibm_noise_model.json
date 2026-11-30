@@ -1,0 +1,302 @@
+{
+  "basis_gates": [
+    "id",
+    "x",
+    "y",
+    "z",
+    "h",
+    "s",
+    "sdg",
+    "t",
+    "tdg",
+    "rx",
+    "ry",
+    "rz",
+    "cx",
+    "cy",
+    "cz"
+  ],
+  "local_noise_properties": [
+    {
+      "gate_names": [
+        "id"
+      ],
+      "qubits": [
+        0
+      ],
+      "instructions": [
+        {
+          "name": "depolarizing_error",
+          "parameters": [
+            0.01730260451708676,
+            0.01730260451708676,
+            0.01730260451708676
+          ]
+        }
+      ]
+    },
+    {
+      "gate_names": [
+        "x"
+      ],
+      "qubits": [
+        0
+      ],
+      "instructions": [
+        {
+          "name": "depolarizing_error",
+          "parameters": [
+            0.01730260451708676,
+            0.01730260451708676,
+            0.01730260451708676
+          ]
+        }
+      ]
+    },
+    {
+      "gate_names": [
+        "y"
+      ],
+      "qubits": [
+        0
+      ],
+      "instructions": [
+        {
+          "name": "depolarizing_error",
+          "parameters": [
+            0.01730260451708676,
+            0.01730260451708676,
+            0.01730260451708676
+          ]
+        }
+      ]
+    },
+    {
+      "gate_names": [
+        "z"
+      ],
+      "qubits": [
+        0
+      ],
+      "instructions": [
+        {
+          "name": "depolarizing_error",
+          "parameters": [
+            0.01730260451708676,
+            0.01730260451708676,
+            0.01730260451708676
+          ]
+        }
+      ]
+    },
+    {
+      "gate_names": [
+        "h"
+      ],
+      "qubits": [
+        0
+      ],
+      "instructions": [
+        {
+          "name": "depolarizing_error",
+          "parameters": [
+            0.01730260451708676,
+            0.01730260451708676,
+            0.01730260451708676
+          ]
+        }
+      ]
+    },
+    {
+      "gate_names": [
+        "s"
+      ],
+      "qubits": [
+        0
+      ],
+      "instructions": [
+        {
+          "name": "depolarizing_error",
+          "parameters": [
+            0.01730260451708676,
+            0.01730260451708676,
+            0.01730260451708676
+          ]
+        }
+      ]
+    },
+    {
+      "gate_names": [
+        "sdg"
+      ],
+      "qubits": [
+        0
+      ],
+      "instructions": [
+        {
+          "name": "depolarizing_error",
+          "parameters": [
+            0.01730260451708676,
+            0.01730260451708676,
+            0.01730260451708676
+          ]
+        }
+      ]
+    },
+    {
+      "gate_names": [
+        "t"
+      ],
+      "qubits": [
+        0
+      ],
+      "instructions": [
+        {
+          "name": "depolarizing_error",
+          "parameters": [
+            0.01730260451708676,
+            0.01730260451708676,
+            0.01730260451708676
+          ]
+        }
+      ]
+    },
+    {
+      "gate_names": [
+        "tdg"
+      ],
+      "qubits": [
+        0
+      ],
+      "instructions": [
+        {
+          "name": "depolarizing_error",
+          "parameters": [
+            0.01730260451708676,
+            0.01730260451708676,
+            0.01730260451708676
+          ]
+        }
+      ]
+    },
+    {
+      "gate_names": [
+        "rx"
+      ],
+      "qubits": [
+        0
+      ],
+      "instructions": [
+        {
+          "name": "depolarizing_error",
+          "parameters": [
+            0.01730260451708676,
+            0.01730260451708676,
+            0.01730260451708676
+          ]
+        }
+      ]
+    },
+    {
+      "gate_names": [
+        "ry"
+      ],
+      "qubits": [
+        0
+      ],
+      "instructions": [
+        {
+          "name": "depolarizing_error",
+          "parameters": [
+            0.01730260451708676,
+            0.01730260451708676,
+            0.01730260451708676
+          ]
+        }
+      ]
+    },
+    {
+      "gate_names": [
+        "rz"
+      ],
+      "qubits": [
+        0
+      ],
+      "instructions": [
+        {
+          "name": "depolarizing_error",
+          "parameters": [
+            0.01730260451708676,
+            0.01730260451708676,
+            0.01730260451708676
+          ]
+        }
+      ]
+    },
+    {
+      "gate_names": [
+        "cx"
+      ],
+      "qubits": [
+        0,
+        1
+      ],
+      "instructions": [
+        {
+          "name": "depolarizing_error",
+          "parameters": [
+            0.03460520903417352,
+            0.03460520903417352,
+            0.03460520903417352
+          ]
+        }
+      ]
+    },
+    {
+      "gate_names": [
+        "cy"
+      ],
+      "qubits": [
+        0,
+        1
+      ],
+      "instructions": [
+        {
+          "name": "depolarizing_error",
+          "parameters": [
+            0.03460520903417352,
+            0.03460520903417352,
+            0.03460520903417352
+          ]
+        }
+      ]
+    },
+    {
+      "gate_names": [
+        "cz"
+      ],
+      "qubits": [
+        0,
+        1
+      ],
+      "instructions": [
+        {
+          "name": "depolarizing_error",
+          "parameters": [
+            0.03460520903417352,
+            0.03460520903417352,
+            0.03460520903417352
+          ]
+        }
+      ]
+    }
+  ],
+  "mitigation": false,
+  "orbitq": {
+    "summary_stat": "mean",
+    "depolarizing_prob": 0.051907813551260285,
+    "n_steps": 56,
+    "mean_transmittance": 0.003207192115307411,
+    "mean_background_rate_hz": 1100.0
+  }
+}

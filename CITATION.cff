@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use OrbitQ in your research, please cite it as below."
+title: "OrbitQ: A Python library for space-quantum channel simulation"
+abstract: >-
+  OrbitQ maps satellite orbital geometry (TLE/SGP4) and ground-station
+  conditions to time-dependent quantum channel parameters — transmittance,
+  background photon rate and depolarizing probability — and exports them as
+  CSV time series, Qiskit Aer noise models and Stim noise schedules.
+type: software
+authors:
+  - name: "OrbitQ Contributors"
+version: 0.1.0
+date-released: "2026-11-30"
+license: MIT
+repository-code: "https://github.com/orbitq/orbitq"
+keywords:
+  - quantum key distribution
+  - satellite communication
+  - astrodynamics
+  - quantum channel
+  - noise model

@@ -1,0 +1,4 @@
+include README.md LICENSE CHANGELOG.md CITATION.cff
+recursive-include tests *.py
+recursive-include docs *.md *.ipynb
+recursive-include examples *.py *.tle

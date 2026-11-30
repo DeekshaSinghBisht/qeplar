@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install package
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,qiskit,stim]"
+      - name: Lint (ruff)
+        run: ruff check src tests examples
+      - name: Type-check (mypy)
+        run: mypy src
+      - name: Run tests
+        run: pytest --cov=orbitq --cov-report=term-missing
+
+  build:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build
+          twine check dist/*
+      - name: Smoke-test the wheel in a clean venv
+        run: |
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install dist/*.whl
+          /tmp/venv/bin/orbitq --version
+          /tmp/venv/bin/orbitq simulate --tle examples/iss.tle --station matera \
+            --duration 600 --start 2024-01-01T15:07:00Z --output /tmp/pass.csv
+          /tmp/venv/bin/orbitq benchmark --input /tmp/pass.csv --fading
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
