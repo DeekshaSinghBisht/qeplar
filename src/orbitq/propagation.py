@@ -24,6 +24,7 @@ import numpy as np
 from sgp4.api import Satrec, jday
 
 from orbitq.atmosphere import (
+    aperture_averaging_factor,
     beer_lambert_transmittance,
     fried_parameter,
     geometric_transmittance,
@@ -37,7 +38,7 @@ from orbitq.models import (
     SimulationConfig,
     WeatherProfile,
 )
-from orbitq.solar import sky_background_scale, sun_elevation_deg
+from orbitq.solar import night_sky_background_scale, sun_elevation_deg
 
 #: Earth rotation rate (rad/s), IERS conventional value.
 _OMEGA_EARTH_RAD_S = 7.292115e-5
@@ -226,6 +227,9 @@ def simulate_pass(
     filter_bandwidth_nm: float = 1.0,
     min_elevation_deg: float | None = None,
     config: SimulationConfig | None = None,
+    pointing_jitter_urad: float = 0.0,
+    aperture_averaging: bool = True,
+    include_moon: bool = True,
 ) -> list[PassResult]:
     """Simulate a satellite pass and return per-step quantum channel results.
 
@@ -241,6 +245,18 @@ def simulate_pass(
         ``min_elevation_deg`` are still returned (with their physical
         values) so callers can filter — pass ``min_elevation_deg`` to
         drop them instead.
+
+    Notes
+    -----
+    * Extinction accounts for the station altitude (``station.altitude_m``).
+    * ``pointing_jitter_urad`` multiplies η by ``θ²/(θ² + 4σ²)``.
+    * With ``aperture_averaging`` the stored ``scintillation_index`` is the
+      power scintillation index of the telescope (``A σ_I²``), which is
+      what fading-averaged key rates should use. Set it to ``False`` for
+      the point-receiver value.
+    * In ``AUTO`` weather the background includes twilight and, if
+      ``include_moon``, scattered moonlight toward the satellite
+      (Krisciunas & Schaefer 1991).
     """
     if config is not None:
         station = config.station
@@ -259,6 +275,9 @@ def simulate_pass(
         field_of_view_urad = config.field_of_view_urad
         filter_bandwidth_nm = config.filter_bandwidth_nm
         min_elevation_deg = config.min_elevation_deg
+        pointing_jitter_urad = config.pointing_jitter_urad
+        aperture_averaging = config.aperture_averaging
+        include_moon = config.include_moon
 
     if isinstance(tle_lines, str):
         line1, line2 = parse_tle(tle_lines)
@@ -288,7 +307,8 @@ def simulate_pass(
             continue
 
         # --- Atmospheric channel ---
-        eta_atm = beer_lambert_transmittance(rng, elev, extinction_per_km=extinction_per_km)
+        eta_atm = beer_lambert_transmittance(rng, elev, extinction_per_km=extinction_per_km,
+                                             station_altitude_m=station.altitude_m)
         eta_geo = geometric_transmittance(
             rng, telescope_diameter_m=telescope_diameter_m,
             beam_divergence_urad=beam_divergence_urad,
@@ -299,13 +319,22 @@ def simulate_pass(
             beam_divergence_urad=beam_divergence_urad,
             system_efficiency=system_efficiency,
             extinction_per_km=extinction_per_km,
+            station_altitude_m=station.altitude_m,
+            pointing_jitter_urad=pointing_jitter_urad,
         )
         r0 = fried_parameter(elev, wavelength_nm=wavelength_nm)
         sigma_i2 = scintillation_index(rng, elev, wavelength_nm=wavelength_nm)
+        if aperture_averaging and elev > 0.0:
+            sigma_i2 *= aperture_averaging_factor(telescope_diameter_m, elev, wavelength_nm)
 
         # --- Illumination ---
         sun_el = sun_elevation_deg(dt, station.latitude_deg, station.longitude_deg)
-        bg_scale = float(sky_background_scale(sun_el)) if weather == WeatherProfile.AUTO else None
+        bg_scale = (
+            night_sky_background_scale(dt, station.latitude_deg, station.longitude_deg,
+                                       elev, geom["azimuth_deg"], include_moon=include_moon,
+                                       wavelength_nm=wavelength_nm)
+            if weather == WeatherProfile.AUTO else None
+        )
 
         # --- Quantum mapping ---
         r_bg = background_photon_rate(

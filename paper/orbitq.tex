@@ -31,15 +31,19 @@ and produces the time-dependent transmittance $\eta(t)$, background photon rate
 and equivalent depolarizing probability of the downlink. The pipeline combines
 SGP4 propagation, Gaussian-beam geometric loss, Beer--Lambert extinction,
 Hufnagel--Valley turbulence (Fried parameter and downlink scintillation),
-solar-position-aware sky background, a pass predictor, and asymptotic key-rate
-models for ideal and decoy-state BB84 (with optional log-normal fading) and for
-BBM92 entanglement distribution to two stations. Results are exported as CSV time series, Qiskit Aer
+aperture averaging and pointing jitter, a sun- and moon-aware sky background, a
+pass predictor, asymptotic key-rate models for ideal and decoy-state BB84 (with
+optional log-normal fading) and BBM92 entanglement distribution to two stations,
+and finite-key decoy BB84 bounds. Results are exported as CSV time series, Qiskit Aer
 noise models and Stim noise schedules that can be injected into QEC circuits. We validate the geometry against Skyfield
 (\SI{0.0004}{\degree} elevation, \SI{2.5}{m} range agreement), the solar model against
 the JPL DE421 ephemeris (\SI{0.005}{\degree}), and both simulator exporters
-statistically against closed-form predictions. A case study shows that
+statistically against closed-form predictions. Re-simulating the 2016 Micius
+satellite-QKD pass with the published link parameters and a single fitted loss
+parameter reproduces the measured sifted rates at \SI{645}{km} and
+\SI{1200}{km} to within 6\% and 27\%. A case study shows that
 automatically accounting for solar illumination can turn an apparently
-excellent pass (\num{8.5e7} key bits) into zero usable key.
+excellent pass (\num{8.7e7} key bits) into zero usable key.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -114,10 +118,11 @@ shift $\Delta f=-\dot L f_0/c$.
 $\theta_d$ and a receiver of radius $a$,
 $\eta_{geo}=1-\exp[-2a^2/(\theta_d L)^2]$. Atmospheric extinction is integrated
 through an exponential layer of scale height $H\approx\SI{6}{km}$,
-$\eta_{atm}=\exp[-\alpha\min(L,H/\sin\theta)]$, so only the lower atmosphere
-attenuates. Weather profiles set $\alpha$ (\SIrange{0.02}{0.5}{km^{-1}} at
-\SI{810}{nm}). The total transmittance is
-$\eta=\eta_{geo}\,\eta_{atm}\,\eta_{sys}$.
+$\eta_{atm}=\exp[-\alpha e^{-h_s/H}\min(L,H/\sin\theta)]$ for a station at
+altitude $h_s$, so only the lower atmosphere attenuates. Weather profiles set
+$\alpha$ (\SIrange{0.02}{0.5}{km^{-1}} at \SI{810}{nm}). Gaussian pointing jitter
+of RMS $\sigma$ per axis contributes $\eta_{p}=\theta_d^2/(\theta_d^2+4\sigma^2)$, and
+$\eta=\eta_{geo}\,\eta_{atm}\,\eta_{p}\,\eta_{sys}$.
 
 \textbf{Turbulence.} The Hufnagel--Valley profile $C_n^2(h)$~\cite{hufnagel1974,valley1980}
 gives the Fried parameter
@@ -127,7 +132,11 @@ to the scintillation index by the weak-to-strong expression of Andrews and
 Phillips~\cite{andrews2005}. For the default profile at \SI{810}{nm},
 $r_0=\SI{11}{cm}$ at zenith (\SI{6.2}{cm} at \SI{500}{nm}, consistent with the
 HV-5/7 benchmark) and $\sigma_I^2$ rises from 0.12 at zenith to 1.1 at
-\SI{10}{\degree} elevation (Fig.~\ref{fig:turb}, left).
+\SI{10}{\degree} elevation (Fig.~\ref{fig:turb}, left). A receiver of diameter
+$D$ averages the scintillation by
+$A=[1+1.1(D^2/\lambda h_0\sec\zeta)^{7/6}]^{-1}$~\cite{yura1983}, with
+$h_0=[\int C_n^2h^2/\int C_n^2h^{5/6}]^{6/7}=\SI{8.2}{km}$; for \SI{1}{m},
+$A=0.0026$--$0.02$, and the power scintillation $A\sigma_I^2$ feeds the fading model.
 
 \textbf{Background and illumination.} The sky count rate scales a reference
 rate (\SI{1}{kHz} for a \SI{1}{m}, \SI{50}{\micro rad}, \SI{1}{nm} receiver,
@@ -136,7 +145,10 @@ illumination factor $S$. With \texttt{-{}-weather auto}, OrbitQ computes the sol
 elevation at each step with the Meeus algorithm~\cite{meeus1998} and sets
 $S(\theta_\odot)$ by log-linear interpolation from 1 (sun below
 \SI{-18}{\degree}) through twilight, following measured sky-brightness
-gradients~\cite{patat2006}, to $3\times10^4$ in daylight.
+gradients~\cite{patat2006}, to $3\times10^4$ in daylight. A lunar ephemeris
+(within \SI{0.25}{\degree} of DE421) and the Krisciunas--Schaefer
+model~\cite{ks1991}, scaled as $\lambda^{-4}$ to the near infrared, add the
+moonlit sky toward the satellite.
 
 \textbf{Quantum mapping.} Signal counts $S=R_{src}\eta$ compete with background
 $B=R_{bg}$. Each background click fully randomises the qubit, giving
@@ -160,8 +172,15 @@ coincidences $C=R_{pair}\eta_A\eta_B$ and accidentals $S_AS_B\tau_c$
 (multi-pair emission included). The two stations' time series are joined by
 timestamp. A pass predictor finds AOS/LOS by bisection and the culmination by
 golden-section search (\SI{0.1}{s}) and flags passes with the sun below
-\SI{-12}{\degree}. Finally, \texttt{inject\_stim\_schedule} inserts the per-step
+\SI{-12}{\degree}. \texttt{inject\_stim\_schedule} inserts the per-step
 noise into arbitrary Stim circuits, such as QEC memories, one round per time step.
+
+\textbf{Finite key.} A pass yields only $\sim\!10^6$ detections, so OrbitQ also
+evaluates the decoy-BB84 finite-key length of Lim \emph{et al.}~\cite{lim2014}
+(Hoeffding-bounded decoy estimates, sampling bound on the phase error,
+$\varepsilon_{sec}$/$\varepsilon_{cor}$), treating the whole pass as one block
+with per-step $\eta(t)$ and background yield. On the paper's fibre model it
+reproduces the \num{1e9}-to-\num{1e7} rate ratio at \SI{100}{km} (1.80 vs.\ 1.75).
 
 % ---------------------------------------------------------------------------
 \section{Validation}
@@ -177,9 +196,23 @@ parametrisation ($p_{\rm stim}=\tfrac34p_{err}$, since \texttt{DEPOLARIZE1(3/4)}
 is the fully depolarizing channel), and to Qiskit's
 \texttt{depolarizing\_error}, whose convention matches $p_{err}$ directly.
 Sampled error rates deviate from the closed-form predictions by at most
-\SI{2.0}{\sigma} (Stim) and \SI{0.8}{\sigma} (Aer) over 14 time steps with
+\SI{2.0}{\sigma} (Stim) and \SI{0.7}{\sigma} (Aer) over 14 time steps with
 $10^5$ shots each. Replaying the whole 80-step schedule on a stored qubit gives
-a flip probability of 0.1840 against the exact 0.1843.
+a flip probability of 0.1792 against the exact 0.1790.
+
+\textbf{Micius.} We re-simulated the 19~Dec 2016 decoy-BB84 pass of Micius over
+Xinglong~\cite{liao2017} (Table~\ref{tab:micius}). The orbit is rebuilt from the
+published geometry (\SI{645}{km} minimum range, \SI{273}{s} within
+\SI{1200}{km}). All link parameters are taken from the paper: \SI{848.6}{nm},
+\SI{100}{MHz}, $\mu=0.8/0.1/0$, \SI{1}{m} receiver, 8\% efficiency,
+\SI{1.2}{\micro rad} tracking, \SI{2}{ns} gate, 280:1 contrast, and a
+\SI{22}{dB} diffraction loss at \SI{1200}{km}. The clear-sky default
+over-predicts the detections by $2.8\times$. Fitting only the extinction
+($\alpha=\SI{0.143}{km^{-1}}$, i.e.\ \SI{4.2}{dB} at \SI{645}{km} and
+\SI{9.4}{dB} at \SI{1200}{km}, lumping turbulence-coupling and residual pointing
+loss) to the detection total, the range dependence follows: the sifted rates at
+both ends of the pass match to 6\% and 27\%. The Lim bound gives
+$0.46\times$ the published key and the asymptotic rate $1.6\times$.
 
 \begin{table}[t]
 \caption{Validation summary (ISS pass over Matera, 1~Jan 2024).}
@@ -194,14 +227,34 @@ Slant range / range rate & Skyfield 1.55 & \SI{2.5}{m} / \SI{4}{cm/s} \\
 Solar elevation & JPL DE421 & \SI{0.005}{\degree} \\
 $\dot L$ vs.\ $dL/dt$ & finite difference & $<\SI{2}{m/s}$ (test) \\
 Stim schedule & $p_{err}/2$ (binomial) & \SI{2.0}{\sigma} \\
-Aer noise model & $p-p^2/2$ (binomial) & \SI{0.8}{\sigma} \\
+Aer noise model & $p-p^2/2$ (binomial) & \SI{0.7}{\sigma} \\
 $r_0$ (\SI{500}{nm}, zenith) & HV-5/7 $\approx\SI{5}{cm}$ & \SI{6.2}{cm} \\
 Night background & radiometric estimate & \SI{0.94}{kHz} vs \SI{1}{kHz} \\
 Decoy BB84 reach & GYS~\cite{ma2005}: \SI{140.55}{km} & \SI{140.6}{km} \\
 BBM92, \SI{67}{dB} & Micius~\cite{yin2020}: 0.12\,b/s & 0.3\,b/s (asympt.) \\
 Pass peak elevation & \SI{1}{s} scan & \SI{0.05}{\degree} \\
+Moon position & JPL DE421 & \SI{0.25}{\degree} \\
+Finite-key ratio & Lim~\cite{lim2014}: 1.75 & 1.80 \\
 Injected Stim noise & Stim round noise & identical DEM \\
 \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Micius--Xinglong pass, 19 Dec 2016~\cite{liao2017}.}
+\label{tab:micius}
+\centering\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Quantity & Measured & No fit & 1-par.\ fit \\
+\midrule
+Detections & \num{3.55e6} & \num{9.88e6} & \num{3.55e6}$^*$ \\
+Sifted rate, \SI{645}{km} (b/s) & \num{12e3} & \num{29e3} & \num{12.8e3} \\
+Sifted rate, \SI{1200}{km} (b/s) & \num{1.0e3} & \num{7.3e3} & \num{1.27e3} \\
+QBER & 1.1\% & 0.8\% & 1.6\% \\
+Key, $\varepsilon=10^{-9}$ (bits) & \num{3.01e5} & \num{6.8e5} & \num{1.4e5} \\
+\bottomrule
+\multicolumn{4}{@{}l}{\scriptsize $^*$fitted. Key: Lim finite-key bound, X basis.}
 \end{tabular}
 \end{table}
 
@@ -219,10 +272,10 @@ compared with closed-form predictions.}
 
 \textbf{A single pass.} Fig.~\ref{fig:pass} shows a near-overhead ISS pass
 (peak \SI{88.9}{\degree}, \SI{418}{km}) over Matera with a \SI{1}{m} receiver. Link
-loss varies from \SI{32.3}{dB} at \SI{10}{\degree} elevation (\SI{1477}{km}) to
+loss varies from \SI{32.1}{dB} at \SI{10}{\degree} elevation (\SI{1477}{km}) to
 \SI{19.0}{dB} at culmination and is dominated by geometric loss. Under a
-clear-night assumption the pass yields $8.5\times10^7$ secret bits, or
-$2.4\times10^7$ in haze. The sun, however, is at
+clear-night assumption the pass yields $8.7\times10^7$ secret bits, or
+$2.7\times10^7$ in haze. The sun, however, is at
 \SIrange{2.3}{3.4}{\degree} during this pass. With \texttt{-{}-weather auto} the
 background rises from \SI{1.1}{kHz} to \SI{12}{MHz}, the QBER exceeds the
 threshold and the key yield is \emph{zero}. The CLI flags such cases
@@ -231,20 +284,21 @@ automatically when a night-time profile is chosen while the sun is above
 
 \textbf{Station comparison.} Over 24~hours from the TLE epoch, every station
 sees 22--31 minutes of the ISS above \SI{10}{\degree}. Assuming darkness, every
-station would gather $1.4$--$2.4\times10^8$ bits. With the true sun, Matera,
+station would gather $1.4$--$2.5\times10^8$ bits. With the true sun, Matera,
 Graz and Tsinghua obtain none, Bhubaneswar $1.8\times10^6$ (twilight passes
 only), and only Canberra, with \SI{17}{min} of dark-sky passes, retains a
-substantial $6.9\times10^7$ bits. Station rankings, and therefore network design
+substantial $7.2\times10^7$ bits. Station rankings, and therefore network design
 conclusions, depend on illumination as much as on geometry, which motivates
 modelling it by default.
 
 \textbf{Protocols and memories.} On the Matera pass (clear-night what-if,
-$e_d=1\%$), ideal BB84 yields $8.5\times10^7$ bits and decoy BB84
-$1.9\times10^7$. A BBM92 pair source (\SI{5.9}{MHz}) feeding Matera and Graz
+$e_d=1\%$), ideal BB84 yields $8.7\times10^7$ bits and decoy BB84
+$1.9\times10^7$ asymptotically, or $5.3\times10^6$ as one finite block
+($\varepsilon_{sec}=10^{-9}$). A BBM92 pair source (\SI{5.9}{MHz}) feeding Matera and Graz
 simultaneously yields $\sim\!10^4$ bits over 32 common steps, because the two
 downlink losses add. Replaying the same pass as 40 rounds of a repetition-code
 memory and decoding with PyMatching gives logical error rates of
-$1.5\times10^{-3}$, $4\times10^{-5}$ and $<10^{-5}$ for $d=3,5,7$.
+$1.6\times10^{-3}$, $4\times10^{-5}$ and $<10^{-5}$ for $d=3,5,7$.
 
 \begin{figure}[t]
 \centering
@@ -267,14 +321,14 @@ scintillation strengths (per-realisation processing).}
 % ---------------------------------------------------------------------------
 \section{Limitations and Outlook}
 
-OrbitQ~0.2 deliberately favours transparent, first-order models. The background
-is a scaled reference model rather than radiative transfer, and moonlight and
-sun--target separation are not included. Fading uses the point-receiver
-scintillation index without aperture averaging, and is therefore conservative,
-and beam wander and pointing jitter are not modelled. All key rates are asymptotic, and the
-BBM92 model ignores detector dead time. Planned extensions are
-finite-key bounds, uplink and Bell-test (E91/CHSH) modes, and
-multi-satellite scheduling over constellations.
+OrbitQ~0.3 deliberately favours transparent, first-order models. The background
+is a scaled reference model rather than radiative transfer; moonlight uses a
+V-band model scaled to the NIR, and the daytime sun--target separation is not
+included. The Micius comparison shows that default clear-sky losses are
+optimistic by $\sim\!3\times$ and should be calibrated per site; beam wander
+and coupling losses are not modelled separately. Finite-key analysis covers decoy
+BB84 only, and the BBM92 model ignores detector dead time. Planned extensions
+are uplink and Bell-test (E91/CHSH) modes and multi-satellite scheduling.
 
 \section{Availability}
 
@@ -358,6 +412,23 @@ Bell's theorem,'' \emph{Phys. Rev. Lett.}, vol.~68, pp.~557--559, 1992.
 \bibitem{yin2020}
 J.~Yin \emph{et al.}, ``Entanglement-based secure quantum cryptography over
 1,120 kilometres,'' \emph{Nature}, vol.~582, pp.~501--505, 2020.
+
+\bibitem{lim2014}
+C.~C.~W. Lim \emph{et al.}, ``Concise security bounds for practical decoy-state
+quantum key distribution,'' \emph{Phys. Rev. A}, vol.~89, p.~022307, 2014.
+
+\bibitem{liao2017}
+S.-K. Liao \emph{et al.}, ``Satellite-to-ground quantum key distribution,''
+\emph{Nature}, vol.~549, pp.~43--47, 2017.
+
+\bibitem{yura1983}
+H.~T. Yura and W.~G. McKinley, ``Aperture averaging of scintillation for
+space-to-ground optical communication applications,'' \emph{Appl. Opt.},
+vol.~22, pp.~1608--1609, 1983.
+
+\bibitem{ks1991}
+K.~Krisciunas and B.~E. Schaefer, ``A model of the brightness of moonlight,''
+\emph{Publ. Astron. Soc. Pac.}, vol.~103, pp.~1033--1039, 1991.
 
 \end{thebibliography}
 

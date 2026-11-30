@@ -313,6 +313,159 @@ real pass, with $p_{err}$ from 0.09 % at zenith to 1.9 % at the mask,
 gives an inhomogeneous noise history that decoders such as PyMatching can
 process directly (`examples/demo.py`).
 
+## 13. Station altitude, pointing jitter and aperture averaging (v0.3)
+
+**Station altitude.** The aerosol/molecular layer is exponential with scale
+height $H = 6$ km. A station at altitude $h_s$ lies above part of it, so the
+zenith optical depth becomes $\tau = \alpha H e^{-h_s/H}$ and
+$\eta_{\rm atm} = \exp[-\tau\,X(\theta)]$. Hawaii (3000 m) therefore sees
+$e^{-0.5} = 61\%$ of the sea-level optical depth.
+
+**Pointing jitter.** A Gaussian beam with $1/e^2$ half-angle $\theta$ and an
+isotropic Gaussian pointing error of RMS $\sigma$ per axis has mean on-axis
+power reduced by
+
+$$
+L_{\rm p} = \frac{\theta^2}{\theta^2 + 4\sigma^2}
+$$
+
+(`pointing_loss_factor`). Micius' 1.2 µrad tracking with its 7.1 µrad beam
+gives $L_{\rm p} = 0.90$ (0.5 dB).
+
+**Aperture averaging.** A receiver of diameter $D$ larger than the
+irradiance coherence length averages out the scintillation. For a downlink
+the relevant length scale is set by the turbulence height, not by the
+slant range. Using the full $L$ in the horizontal-path formula predicts
+almost no averaging, which is wrong. OrbitQ uses the Yura & McKinley [20]
+form (Andrews & Phillips [6], ch. 12):
+
+$$
+A = \left[1 + 1.1\left(\frac{D^2}{\lambda\,h_0\sec\zeta}\right)^{7/6}\right]^{-1},
+\qquad
+h_0 = \left[\frac{\int C_n^2(h)\,h^2\,dh}{\int C_n^2(h)\,h^{5/6}\,dh}\right]^{6/7}.
+$$
+
+The HV-5/7 profile gives $h_0 = 8.2$ km. The $h^2$ weight favours the
+tropopause layer. At 810 nm a 1 m telescope has $A = 2.6\times10^{-3}$ at
+zenith and $2.0\times10^{-2}$ at 10° elevation. With a 10 cm telescope,
+$A = 0.36$ and $0.81$. By default `simulate_pass` reports the
+*power* scintillation index $\sigma_P^2 = A\,\sigma_I^2$. That is the
+quantity that drives fading of the collected signal and the input that
+`bb84_secret_key_rate_fading` should use. Pass `aperture_averaging=False`
+to get the point-receiver $\sigma_I^2$.
+
+## 14. Moonlight
+
+In `AUTO` weather the background scale is
+$S = S_\odot(\theta_\odot) + B_{\rm moon}/B_{\rm dark}$.
+
+- **Moon position.** A low-precision lunar ephemeris (Meeus [8], ch. 47,
+  main terms) with topocentric parallax. Compared with JPL DE421 at three
+  stations over two months it agrees to within 0.25° in position and
+  0.01 in illuminated fraction.
+- **Scattered moonlight.** Computed from Krisciunas & Schaefer [21]: the
+  phase-dependent lunar brightness, Rayleigh + Mie scattering functions
+  of the moon–target separation $\rho$, and extinction along both paths,
+  all relative to a 21.6 mag arcsec⁻² dark sky.
+- **Wavelength.** KS91 is a V-band model. At wavelength $\lambda$ the
+  ratio is multiplied by $(\lambda/550\,{\rm nm})^{-4}$. This reproduces
+  the measured full-moon contrast at CTIO [22]: the moon adds 4.2× the
+  dark sky in V and 0.9× in I, a ratio of 0.21, while the power law gives
+  0.22.
+- **Result.** At night the moon can raise the background by a factor
+  of 2–5 in the NIR. In daylight it is negligible next to $S_\odot$.
+
+## 15. Finite-key decoy BB84 (Lim et al. 2014)
+
+The asymptotic rates in §8 and §10 assume infinitely many signals. A real
+pass sends $\sim10^{10}$ pulses and gets $\sim10^6$ detections. OrbitQ
+implements the one-decoy-plus-vacuum finite-key bound of Lim et al. [18]
+(`orbitq.finite_key`). Alice sends intensities $\mu_1 > \mu_2 > \mu_3$ with
+probabilities $p_k$. The key comes from the X basis and the Z basis
+estimates the phase error. Hoeffding bounds give
+
+$$
+n^\pm_{X,k} = \frac{e^{\mu_k}}{p_k}\left[n_{X,k} \pm \sqrt{\tfrac{n_X}{2}\ln\tfrac{21}{\varepsilon_{\rm sec}}}\right]
+$$
+
+and lower bounds on the vacuum ($s_{X,0}$) and single-photon ($s_{X,1}$)
+events. The Z basis gives an upper bound on the single-photon errors,
+$v_{Z,1}$. The phase error is
+$\phi_X \le v_{Z,1}/s_{Z,1} + \gamma(\varepsilon_{\rm sec}, \cdot)$
+(random sampling without replacement). The key length is
+
+$$
+\ell = s_{X,0} + s_{X,1}\,[1 - h(\phi_X)] - \lambda_{\rm EC}
+- 6\log_2\frac{21}{\varepsilon_{\rm sec}} - \log_2\frac{2}{\varepsilon_{\rm cor}},
+\qquad \lambda_{\rm EC} = f_{\rm EC}\, n_X\, h(E_X).
+$$
+
+`pass_finite_key` treats the whole pass as one block. Every time step
+contributes $R\,\Delta t$ pulses with its own $\eta(t)$ and background
+yield $Y_0 = 1 - e^{-R_{\rm bg}\tau_{\rm gate}}$. Short or lossy passes may
+give *no* key even when the asymptotic rate is positive.
+
+*Check.* With the paper's fibre model (η_Bob = 10 %, $p_{dc} = 6\times10^{-7}$,
+4 % afterpulsing, $e_{\rm mis} = 0.5\%$, 0.2 dB/km), OrbitQ's parameter
+optimisation gives:
+
+- **Maximum distance:** 125 km for $n_X = 10^4$ (paper: ≈135 km). Our
+  optimiser is a simple Nelder–Mead continuation, so this value is a
+  lower bound.
+- **Larger blocks:** $n_X = 10^5$ reaches 152 km.
+- **Rate ratio:** at 100 km the ratio of rates for $n_X = 10^9$ and
+  $n_X = 10^7$ is 1.80 (paper: ≈1.75).
+
+## 16. Validation against Micius (Liao et al. 2017)
+
+`orbitq validate micius` reproduces the 19 Dec 2016 decoy-BB84 pass from
+Micius to Xinglong [19]. Historical Micius TLEs are not redistributable,
+so `presets.micius_2016_tle()` builds a 500 km, 97.37° sun-synchronous
+orbit and fits its node and phase to the published geometry only
+(culmination ≈00:44 Beijing time, minimum range 645 km). The published
+link parameters are used as they are:
+
+- 848.6 nm, 100 MHz;
+- μ = 0.8/0.1/0 with probabilities 50/25/25 %;
+- 1 m receiver;
+- 8 % optics × detector efficiency;
+- 1.2 µrad tracking;
+- 100 Hz total dark counts;
+- 2 ns gate;
+- e_d = 1/281 from the 280:1 polarisation contrast.
+
+The beam half-angle is set to 7.41 µrad so that the diffraction loss at
+1200 km equals the quoted 22 dB.
+
+| Quantity | Measured [19] | OrbitQ (no fit) | OrbitQ (1-parameter fit) |
+|---|---|---|---|
+| Window ≤ 1200 km | 273 s | 273 s | 273 s |
+| Detections | 3.55 M | 9.88 M | 3.55 M (fitted) |
+| Sifted bits | 1.67 M | 4.94 M | 1.78 M |
+| Sifted rate @ 645 km | ≈12 kbit/s | 29 kbit/s | 12.8 kbit/s |
+| Sifted rate @ 1200 km | ≈1 kbit/s | 7.3 kbit/s | 1.27 kbit/s |
+| QBER | 1.1 % | 0.8 % | 1.6 % |
+| Secure key (ε = 10⁻⁹) | 300,939 | 683,000 | 138,000 (Lim, X basis) / 488,000 (asymptotic) |
+
+The single fitted parameter is the extinction coefficient
+($\alpha = 0.143$ km⁻¹, zenith transmittance 0.48). It lumps aerosol loss
+together with every loss OrbitQ does not model, such as
+turbulence-induced coupling loss and residual pointing.
+
+- **Fitted loss.** The lumped loss is 4.2 dB at 645 km and 9.4 dB at
+  1200 km. The paper reports 3–8 dB of atmosphere plus turbulence loss at
+  1200 km, and up to 3 dB of pointing loss.
+- **Predictions.** With that one number fixed by the *total*, the *shape*
+  is a prediction. The 645 km rate matches within 6 % and the 1200 km
+  rate within 27 %, while the clear-night default is optimistic by 2.8×.
+- **QBER.** The QBER is 0.5 points high. The KS91 moonlight term (moon
+  64 % illuminated, 22° up) is a V-band model scaled to the NIR; Liao
+  et al. do not report their background.
+- **Secure key.** Our Lim bound is 0.46× the published key because Liao
+  et al. used a different (less conservative) finite-key analysis with
+  both bases, and the asymptotic value is 1.6×. The measured value lies
+  between the two.
+
 ## References
 
 [1] D. S. Vallado, *Fundamentals of Astrodynamics and Applications*,
@@ -382,3 +535,21 @@ process directly (`examples/demo.py`).
 
 [17] C. Gidney, "Stim: a fast stabilizer circuit simulator," *Quantum*
      **5**, 497 (2021).
+
+[18] C. C. W. Lim, M. Curty, N. Walenta, F. Xu & H. Zbinden, "Concise
+security bounds for practical decoy-state quantum key distribution,"
+*Phys. Rev. A* **89**, 022307 (2014). doi:10.1103/PhysRevA.89.022307
+
+[19] S.-K. Liao, W.-Q. Cai, W.-Y. Liu, et al., "Satellite-to-ground quantum
+key distribution," *Nature* **549**, 43–47 (2017). doi:10.1038/nature23655
+
+[20] H. T. Yura & W. G. McKinley, "Aperture averaging of scintillation for
+space-to-ground optical communication applications," *Appl. Opt.* **22**,
+1608–1609 (1983). doi:10.1364/AO.22.001608
+
+[21] K. Krisciunas & B. E. Schaefer, "A model of the brightness of
+moonlight," *Publ. Astron. Soc. Pac.* **103**, 1033–1039 (1991).
+doi:10.1086/132921
+
+[22] A. Walker, "Sky brightness at Cerro Tololo," *NOAO Newsletter* **10**,
+16 (1987); tabulated in NOAO Newsletter **37** (1994).

@@ -2,15 +2,15 @@
   "pass": {
     "peak_elev": 88.88855152347053,
     "peak_range_km": 418.39620552851875,
-    "peak_loss_db": 19.035480921166737,
+    "peak_loss_db": 18.991412068761225,
     "low_elev": 10.218012927920798,
     "low_range_km": 1476.600182588418,
-    "low_loss_db": 32.348664308781565,
+    "low_loss_db": 32.10028767588455,
     "sun_min": 2.349182401440387,
     "sun_max": 3.3840624022777313,
-    "bits_night": 85455363.98167625,
-    "bits_night_fading": 85525936.86842114,
-    "bits_hazy": 24158565.036633965,
+    "bits_night": 86872491.84752674,
+    "bits_night_fading": 86873490.90726434,
+    "bits_hazy": 26932080.508217223,
     "bits_auto": 0.0,
     "bg_night": 1100.0,
     "bg_auto_peak": 12453887.010188688
@@ -28,11 +28,11 @@
     "geo_500km": 0.019801326693244747
   },
   "validation": {
-    "stim_max_z": 2.0188608184455066,
-    "aer_max_z": 0.8263538309959587,
+    "stim_max_z": 1.9595241875460798,
+    "aer_max_z": 0.7207405771867165,
     "n_points": 14,
-    "full_flip_sampled": 0.184045,
-    "full_flip_expected": 0.18429083526689816,
+    "full_flip_sampled": 0.17918,
+    "full_flip_expected": 0.17896889492700246,
     "shots_per_point": 100000
   },
   "skyfield": {
@@ -47,53 +47,109 @@
       "station": "Canberra",
       "visible_min": 28.333333333333332,
       "dark_min": 16.666666666666668,
-      "bits_real": 69409017.97007897,
-      "bits_dark": 154874142.7650449
+      "bits_real": 72008515.67950977,
+      "bits_dark": 160271273.73936445
     },
     {
       "station": "Bhubaneswar",
       "visible_min": 22.0,
       "dark_min": 0.0,
-      "bits_real": 1847051.9247227374,
-      "bits_dark": 140445593.35073853
+      "bits_real": 1856882.080154305,
+      "bits_dark": 140615554.5734887
     },
     {
       "station": "Matera",
       "visible_min": 27.666666666666668,
       "dark_min": 0.0,
       "bits_real": 0.0,
-      "bits_dark": 179211636.66281193
+      "bits_dark": 183621923.8456323
     },
     {
       "station": "Graz",
       "visible_min": 31.0,
       "dark_min": 0.0,
       "bits_real": 0.0,
-      "bits_dark": 243898844.1628103
+      "bits_dark": 247482310.32637435
     },
     {
       "station": "Tsinghua",
       "visible_min": 28.333333333333332,
       "dark_min": 0.0,
       "bits_real": 0.0,
-      "bits_dark": 195556574.1512919
+      "bits_dark": 195994708.25072193
     }
   ],
   "protocols": {
     "gys_max_distance_km": 140.61941760038303,
-    "bb84_key_bits": 85452410.26910964,
-    "decoy_key_bits": 18692066.234666992,
-    "bbm92_matera_graz_key_bits": 9558.54197388235,
+    "bb84_key_bits": 86869458.49097006,
+    "decoy_key_bits": 19009300.760137174,
+    "bbm92_matera_graz_key_bits": 9848.523452267233,
     "bbm92_common_steps": 32,
     "micius67_coincidence_hz": 1.1772047658316387,
     "micius67_qber": 0.03961185547530933,
     "micius67_key_bps": 0.2973987619062139,
     "repetition_logical_error": {
-      "d3": 0.00154,
+      "d3": 0.0016,
       "d5": 4e-05,
       "d7": 0.0
     },
     "canberra_3day_passes": 13,
     "canberra_3day_dark_passes": 8
+  },
+  "micius": {
+    "measured": {
+      "duration_s": 273.0,
+      "detections": 3551136.0,
+      "sifted_bits": 1671072.0,
+      "secure_bits": 300939.0,
+      "min_range_km": 645.0,
+      "max_range_km": 1200.0,
+      "sifted_rate_at_645km_bps": 12000.0,
+      "sifted_rate_at_1200km_bps": 1000.0,
+      "mean_qber": 0.011,
+      "diffraction_loss_1200km_db": 22.0
+    },
+    "nofit": {
+      "window_s": 273.0,
+      "min_range_km": 645.1323305449812,
+      "max_elevation_deg": 49.43152727749498,
+      "detections": 9877111.132347379,
+      "sifted_bits": 4938555.566173689,
+      "sifted_rate_645_bps": 29213.13181583618,
+      "sifted_rate_1200_bps": 7330.81153391768,
+      "qber": 0.008040957019383699,
+      "finite_key_bits": 682754.0,
+      "asymptotic_key_bits": 1575360.0763643621,
+      "geometric_loss_1200km_db": 22.004013535847804
+    },
+    "fit": {
+      "window_s": 273.0,
+      "min_range_km": 645.1323305449812,
+      "max_elevation_deg": 49.43152727749498,
+      "detections": 3552173.0601694724,
+      "sifted_bits": 1776086.5300847362,
+      "sifted_rate_645_bps": 12750.67817147757,
+      "sifted_rate_1200_bps": 1268.0294542669058,
+      "qber": 0.01602193201536944,
+      "finite_key_bits": 138207.0,
+      "asymptotic_key_bits": 488342.2819383452,
+      "geometric_loss_1200km_db": 22.004013535847804
+    },
+    "alpha_fit": 0.1429
+  },
+  "aperture": {
+    "A_0.1m_90deg": 0.3617773229714018,
+    "A_0.1m_45deg": 0.4592598945300242,
+    "A_0.1m_20deg": 0.6646401352642897,
+    "A_0.1m_10deg": 0.8137938936455695,
+    "A_1.0m_90deg": 0.00262418596694738,
+    "A_1.0m_45deg": 0.003926701652180914,
+    "A_1.0m_20deg": 0.0091151814583943,
+    "A_1.0m_10deg": 0.019882245448183993
+  },
+  "finite_key_matera_night": {
+    "bits": 5309809.0,
+    "qber": 0.01043941702934244,
+    "phase_error": 0.014897469172217336
   }
 }

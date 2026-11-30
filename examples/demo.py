@@ -17,6 +17,7 @@ from orbitq import (
     find_passes,
     get_builtin_station,
     inject_stim_schedule,
+    pass_finite_key,
     pass_protocol_stats,
     simulate_pass,
     write_pass_csv,
@@ -57,6 +58,11 @@ for name, stats in [
                                               intrinsic_error=0.01)),
 ]:
     print(f"{name:30s} {stats['total_key_bits']:10.4g} key bits over {stats['n_steps']} steps")
+
+# Finite-key decoy BB84: the whole pass as one block (Lim et al. 2014, eps_sec = 1e-9)
+fk = pass_finite_key(results, mu=(0.5, 0.1, 0.0), intrinsic_error=0.01, gate_window_s=1e-9)
+print(f"{'Decoy BB84, finite key':30s} {fk.key_length_bits:10.4g} key bits (QBER {fk.qber_x:.2%}, "
+      f"phase-error bound {fk.phase_error_x:.2%})")
 
 # 4. Replay the pass inside a repetition-code memory: one QEC round per 10 s step,
 #    data qubits depolarized each round with the link's p_err (0.09 % ... 1.9 %).

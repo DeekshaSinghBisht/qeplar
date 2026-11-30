@@ -54,6 +54,7 @@ def beer_lambert_transmittance(
     elevation_deg: float | np.ndarray,
     extinction_per_km: float = 0.02,
     scale_height_km: float = ATMOSPHERE_SCALE_HEIGHT_KM,
+    station_altitude_m: float = 0.0,
 ) -> float | np.ndarray:
     """Atmospheric transmittance via the Beer–Lambert law.
 
@@ -68,6 +69,9 @@ def beer_lambert_transmittance(
     only matters for paths that end inside the atmosphere). Below the
     horizon (elevation ≤ 0) transmittance is 0.
 
+    A station at altitude ``h_s`` sits above part of the layer, so the
+    optical depth is reduced by ``exp(-h_s / H)`` (e.g. ×0.61 at 3 km).
+
     With the defaults (clear night, alpha = 0.02 /km, H = 6 km) the
     zenith transmittance is ≈ 0.89, consistent with measured
     clear-sky values at 800 nm.
@@ -75,7 +79,8 @@ def beer_lambert_transmittance(
     L = np.asarray(slant_range_km, dtype=float)
     am = np.asarray(airmass(elevation_deg), dtype=float)
     path_km = np.minimum(L, scale_height_km * am)
-    t = np.exp(-extinction_per_km * path_km)
+    altitude_factor = math.exp(-max(station_altitude_m, 0.0) / 1000.0 / scale_height_km)
+    t = np.exp(-extinction_per_km * altitude_factor * path_km)
     t = np.where(np.asarray(elevation_deg, dtype=float) <= 0.0, 0.0, t)
     t = np.nan_to_num(np.clip(t, 0.0, 1.0), nan=0.0)
     if np.ndim(slant_range_km) == 0 and np.ndim(elevation_deg) == 0:
@@ -116,6 +121,27 @@ def geometric_transmittance(
     return eta
 
 
+def pointing_loss_factor(beam_divergence_urad: float, pointing_jitter_urad: float) -> float:
+    """Mean collection factor for a Gaussian beam with random pointing jitter.
+
+    With a 1/e² beam radius ``w = θL`` and a Gaussian pointing error of
+    standard deviation ``σ`` per axis (offset ``σL`` at the receiver),
+    the radial offset is Rayleigh distributed and
+
+    ``<exp(-2 r² / w²)> = w² / (w² + 4 σ² L²) = θ² / (θ² + 4σ²)``
+
+    for an aperture much smaller than the spot (always true in LEO
+    downlinks). The factor is range independent. Micius: θ ≈ 7.1 µrad,
+    σ ≈ 1.2 µrad, giving 0.90 (0.5 dB). Liao et al. (2017) quote < 3 dB.
+    """
+    if pointing_jitter_urad <= 0.0:
+        return 1.0
+    if beam_divergence_urad <= 0.0:
+        raise ValueError("beam_divergence_urad must be positive")
+    th2 = beam_divergence_urad**2
+    return th2 / (th2 + 4.0 * pointing_jitter_urad**2)
+
+
 def total_transmittance(
     slant_range_km: float | np.ndarray,
     elevation_deg: float | np.ndarray,
@@ -123,17 +149,21 @@ def total_transmittance(
     beam_divergence_urad: float = 10.0,
     system_efficiency: float = 0.5,
     extinction_per_km: float = 0.02,
+    station_altitude_m: float = 0.0,
+    pointing_jitter_urad: float = 0.0,
 ) -> float | np.ndarray:
-    """Total channel transmittance ``eta = eta_geo * eta_atm * eta_sys``."""
+    """Total channel transmittance ``eta = eta_geo * eta_point * eta_atm * eta_sys``."""
     eta_geo = np.asarray(
         geometric_transmittance(slant_range_km, telescope_diameter_m, beam_divergence_urad),
         dtype=float,
     )
     eta_atm = np.asarray(
-        beer_lambert_transmittance(slant_range_km, elevation_deg, extinction_per_km),
+        beer_lambert_transmittance(slant_range_km, elevation_deg, extinction_per_km,
+                                   station_altitude_m=station_altitude_m),
         dtype=float,
     )
-    eta = eta_geo * eta_atm * system_efficiency
+    eta_point = pointing_loss_factor(beam_divergence_urad, pointing_jitter_urad)
+    eta = eta_geo * eta_point * eta_atm * system_efficiency
     eta = np.clip(eta, 0.0, 1.0)
     if np.ndim(slant_range_km) == 0 and np.ndim(elevation_deg) == 0:
         return float(eta)
@@ -147,11 +177,14 @@ def link_budget_db(
     beam_divergence_urad: float = 10.0,
     system_efficiency: float = 0.5,
     extinction_per_km: float = 0.02,
+    station_altitude_m: float = 0.0,
+    pointing_jitter_urad: float = 0.0,
 ) -> float:
     """Total link loss in dB (positive = loss)."""
     eta = total_transmittance(
         slant_range_km, elevation_deg, telescope_diameter_m,
         beam_divergence_urad, system_efficiency, extinction_per_km,
+        station_altitude_m, pointing_jitter_urad,
     )
     if eta <= 0.0:
         return float("inf")
@@ -312,3 +345,63 @@ def scintillation_index(
     if np.ndim(slant_range_km) == 0 and np.ndim(elevation_deg) == 0:
         return float(sigma_i2)
     return sigma_i2
+
+
+def _hv_moment(power: float, cn2_ground: float = 1.0e-14, wind_rms_ms: float = 21.0,
+               h_max_m: float = 30000.0) -> float:
+    """``∫ Cn²(h) h^power dh`` over the HV profile (log-spaced grid)."""
+    h = np.concatenate([[0.0], np.geomspace(0.01, h_max_m, 20000)])
+    integrand = hufnagel_valley_cn2(h, cn2_ground, wind_rms_ms) * h**power
+    return float(_trapezoid(integrand, h))
+
+
+def turbulence_scale_height(cn2_ground: float = 1.0e-14, wind_rms_ms: float = 21.0) -> float:
+    """Weighted turbulence height ``h0`` (m) for downlink aperture averaging.
+
+    ``h0 = [∫Cn² h² dh / ∫Cn² h^(5/6) dh]^(6/7)`` (Andrews & Phillips 2005,
+    ch. 12). About 8.2 km for the default HV-5/7 profile (the h² weight
+    emphasises the tropopause layer).
+    """
+    return (_hv_moment(2.0, cn2_ground, wind_rms_ms)
+            / _hv_moment(5.0 / 6.0, cn2_ground, wind_rms_ms)) ** (6.0 / 7.0)
+
+
+_H0_DEFAULT: float | None = None
+
+
+def aperture_averaging_factor(
+    telescope_diameter_m: float,
+    elevation_deg: float | np.ndarray,
+    wavelength_nm: float = 810.0,
+    cn2_ground: float = 1.0e-14,
+    wind_rms_ms: float = 21.0,
+) -> float | np.ndarray:
+    """Ratio of the power scintillation index to the point-receiver index.
+
+    Weak-turbulence downlink expression (Yura & McKinley 1983; Andrews &
+    Phillips 2005, ch. 12):
+
+    ``A = [1 + 1.1 (D² / (λ h0 sec ζ))^(7/6)]^(-1)``
+
+    with ``h0`` from :func:`turbulence_scale_height`. The collected power
+    of a receiver of diameter ``D`` fluctuates with ``σ_P² = A σ_I²``.
+    For a 1 m telescope at 810 nm, A ≈ 2.6×10⁻³ at zenith and 0.02 at 10°. Below the horizon
+    the factor is 1 (no averaging, no signal).
+    """
+    global _H0_DEFAULT
+    if telescope_diameter_m <= 0.0:
+        raise ValueError("telescope_diameter_m must be positive")
+    if cn2_ground == 1.0e-14 and wind_rms_ms == 21.0:
+        if _H0_DEFAULT is None:
+            _H0_DEFAULT = turbulence_scale_height()
+        h0 = _H0_DEFAULT
+    else:
+        h0 = turbulence_scale_height(cn2_ground, wind_rms_ms)
+    elev = np.asarray(elevation_deg, dtype=float)
+    sec_z = 1.0 / np.maximum(np.sin(np.radians(np.maximum(elev, 1e-3))), 1e-3)
+    x = telescope_diameter_m**2 / (wavelength_nm * 1e-9 * h0 * sec_z)
+    a = 1.0 / (1.0 + 1.1 * x ** (7.0 / 6.0))
+    a = np.where(elev <= 0.0, 1.0, a)
+    if np.ndim(elevation_deg) == 0:
+        return float(a)
+    return a

@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.3.0 — 2026-11-30
+
+### Added
+- **Validation against measured data:** `orbitq validate micius` and
+  `orbitq.presets` (`micius_2016_tle`, `micius_2016_comparison`, ...) re-simulate the
+  19 Dec 2016 Micius → Xinglong decoy-BB84 pass (Liao et al., Nature 2017) using
+  the published link parameters. With one fitted parameter (extinction, matched to
+  the detection total), the sifted rates at 645 km and 1200 km match to 6 % and
+  27 %. The unfitted clear-sky default over-predicts by 2.8×. New built-in
+  station `xinglong`.
+- **Finite-key decoy BB84** (`orbitq.finite_key`; Lim et al., PRA 89, 022307, 2014):
+  `lim2014_key_length`, `decoy_expected_counts`, `decoy_finite_key`, `pass_finite_key`
+  (the whole pass as one block). CLI: `benchmark --protocol decoy --finite-key
+  --eps-sec --gate-window`. Reproduces Lim's rate ratio of 1.80 vs 1.75.
+- **Aperture averaging** (Yura & McKinley 1983): `aperture_averaging_factor`,
+  `turbulence_scale_height` (h0 = 8.2 km for HV-5/7). `simulate_pass` now reports
+  the power scintillation index A·σ_I² (opt out with `aperture_averaging=False` /
+  `--point-receiver`).
+- **Pointing jitter:** `pointing_loss_factor`, `SimulationConfig.pointing_jitter_urad`,
+  `--pointing-jitter`.
+- **Station altitude:** extinction optical depth is scaled by exp(−h_s/H).
+- **Moonlight:** `moon_position` (within 0.25° of DE421), `moonlight_sky_ratio`
+  (Krisciunas & Schaefer 1991, λ⁻⁴-scaled to the NIR) and `night_sky_background_scale`,
+  used automatically with `--weather auto` (`--no-moon` to disable).
+- `simulate --extinction` to calibrate site losses.
+- physics.md §§13–16 and 5 new references (22 total). Paper updated with the
+  Micius table. 317 tests (was 245).
+
+### Changed
+- Station altitude now enters every simulation, so link losses at elevated sites
+  are slightly lower: Matera, 530 m, gives 8.69e7 instead of 8.55e7 key bits on
+  the example pass.
+- The `scintillation_index` CSV column is aperture-averaged by default, which
+  lowers it by 10–400× for a 1 m telescope.
+
 ## 0.2.0 — 2026-11-30
 
 ### Added

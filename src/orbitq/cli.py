@@ -30,6 +30,7 @@ from orbitq.exporters import (
     load_pass_csv,
     write_pass_csv,
 )
+from orbitq.finite_key import pass_finite_key
 from orbitq.models import (
     PassResult,
     WeatherProfile,
@@ -162,6 +163,16 @@ def simulate(
         0.0, "--min-elevation", min=-90.0, max=90.0,
         help="Drop steps below this elevation in deg (default: horizon; use -90 to keep all)",
     ),
+    pointing_jitter: float = typer.Option(
+        0.0, "--pointing-jitter", min=0.0, help="RMS pointing error per axis in µrad",
+    ),
+    extinction: float | None = typer.Option(
+        None, "--extinction", min=0.0, help="Override zenith extinction coefficient (per km)",
+    ),
+    no_moon: bool = typer.Option(False, "--no-moon", help="Ignore moonlight in --weather auto"),
+    point_receiver: bool = typer.Option(
+        False, "--point-receiver", help="Report point-receiver scintillation (no aperture averaging)",
+    ),
 ):
     """Simulate a satellite pass → CSV of quantum channel parameters."""
     try:
@@ -188,7 +199,11 @@ def simulate(
         beam_divergence_urad=beam_divergence,
         system_efficiency=system_efficiency,
         weather=w,
+        extinction_per_km=extinction,
         min_elevation_deg=min_elevation,
+        pointing_jitter_urad=pointing_jitter,
+        include_moon=not no_moon,
+        aperture_averaging=not point_receiver,
     )
     if not results:
         console.print("[yellow]No steps in range (check TLE epoch / station / min-elevation).[/yellow]")
@@ -271,6 +286,16 @@ def benchmark(
     coincidence_window: float = typer.Option(
         2.5e-9, "--coincidence-window", min=0.0, help="BBM92: coincidence window in s",
     ),
+    finite_key: bool = typer.Option(
+        False, "--finite-key",
+        help="Decoy only: finite-key length of the whole pass (Lim et al. 2014, intensities μ/ν/0)",
+    ),
+    eps_sec: float = typer.Option(
+        1e-9, "--eps-sec", min=1e-30, max=0.5, help="Finite-key secrecy parameter ε_sec",
+    ),
+    gate_window: float | None = typer.Option(
+        None, "--gate-window", min=0.0, help="Detector gate in s for finite-key background (default 1/rate)",
+    ),
 ):
     """Estimate the secret-key rate over a pass CSV (BB84, decoy BB84 or BBM92)."""
     proto = protocol.lower()
@@ -280,6 +305,8 @@ def benchmark(
         raise typer.BadParameter("--fading is only implemented for --protocol bb84")
     if proto == "decoy" and not 0.0 < nu < mu:
         raise typer.BadParameter("decoy intensities must satisfy 0 < nu < mu")
+    if finite_key and proto != "decoy":
+        raise typer.BadParameter("--finite-key is only implemented for --protocol decoy")
     if proto == "bbm92" and input_b is None:
         raise typer.BadParameter("--protocol bbm92 needs --input-b (second station's CSV)")
     for path in (input_csv, input_b):
@@ -321,6 +348,12 @@ def benchmark(
         fstats = pass_average_skr(results, source_rate_hz=rate, fading=True)
         table.add_row("Mean SKR, fading-averaged (Hz)", f"{fstats['mean_skr_hz']:.4g}")
         table.add_row("Total key bits, fading-averaged", f"{fstats['total_key_bits']:.4g}")
+    if finite_key:
+        fk = pass_finite_key(results, pulse_rate_hz=rate, mu=(mu, nu, 0.0), intrinsic_error=intrinsic_error,
+                             eps_sec=eps_sec, gate_window_s=gate_window)
+        table.add_row(f"Finite-key bits (ε_sec={eps_sec:g})", f"{fk.key_length_bits:.4g}")
+        table.add_row("Finite-key X-basis QBER", f"{fk.qber_x:.3%}")
+        table.add_row("Finite-key phase error bound", f"{fk.phase_error_x:.3%}")
     console.print(table)
     if fading:
         console.print(
@@ -339,6 +372,54 @@ def benchmark(
             f"Best step: {best.time_utc.isoformat()}  η={best.transmittance_eta:.3g}  "
             f"elev={best.elevation_deg:.1f}°  R_bg={best.background_rate_hz:.3g} Hz"
         )
+
+
+@app.command()
+def validate(
+    experiment: str = typer.Argument("micius", help="Published experiment to reproduce (micius)"),
+    fitted: bool = typer.Option(
+        True, "--fitted/--no-fit",
+        help="Use the one-parameter extinction fit (default) or the clear-night default with no fit",
+    ),
+):
+    """Compare OrbitQ with published measurements (Micius–Xinglong, 19 Dec 2016)."""
+    from orbitq.presets import (
+        MICIUS_2016_FITTED_EXTINCTION,
+        MICIUS_2016_MEASURED,
+        micius_2016_comparison,
+    )
+
+    if experiment.lower() != "micius":
+        raise typer.BadParameter(f"Unknown experiment {experiment!r} (available: micius)")
+    alpha = MICIUS_2016_FITTED_EXTINCTION if fitted else None
+    c = micius_2016_comparison(extinction_per_km=alpha)
+    m = MICIUS_2016_MEASURED
+    table = Table(title="Micius → Xinglong, 19 Dec 2016 (Liao et al., Nature 549, 43, 2017)")
+    table.add_column("Quantity")
+    table.add_column("Measured", justify="right")
+    table.add_column("OrbitQ", justify="right")
+    table.add_column("Ratio", justify="right")
+    rows = [
+        ("Window ≤ 1200 km (s) *", m["duration_s"], c["window_s"], "{:.0f}"),
+        ("Minimum range (km) *", m["min_range_km"], c["min_range_km"], "{:.0f}"),
+        ("Diffraction loss @1200 km (dB) *", m["diffraction_loss_1200km_db"], c["geometric_loss_1200km_db"], "{:.1f}"),
+        ("Detections" + (" *" if fitted else ""), m["detections"], c["detections"], "{:.3g}"),
+        ("Sifted bits", m["sifted_bits"], c["sifted_bits"], "{:.3g}"),
+        ("Sifted rate @645 km (bit/s)", m["sifted_rate_at_645km_bps"], c["sifted_rate_645_bps"], "{:.3g}"),
+        ("Sifted rate @1200 km (bit/s)", m["sifted_rate_at_1200km_bps"], c["sifted_rate_1200_bps"], "{:.3g}"),
+        ("QBER", m["mean_qber"], c["qber"], "{:.2%}"),
+        ("Secure key (bits, ε=1e-9)", m["secure_bits"], c["finite_key_bits"], "{:.3g}"),
+    ]
+    for name, meas, model, fmt in rows:
+        table.add_row(name, fmt.format(meas), fmt.format(model), f"{model / meas:.2f}")
+    console.print(table)
+    ext = (f"fitted α = {alpha:.4f} /km (zenith T = 0.48) to the detection total" if alpha
+           else "clear-night default (no fitted parameter)")
+    console.print(
+        f"[dim]Rows marked * are inputs/calibrations, not predictions. Extinction: {ext}. "
+        "Orbit reconstructed from the published geometry. Secure key: Lim et al. (2014) bound, "
+        f"X basis only; asymptotic GLLP (both bases) gives {c['asymptotic_key_bits']:.3g} bits.[/dim]"
+    )
 
 
 if __name__ == "__main__":

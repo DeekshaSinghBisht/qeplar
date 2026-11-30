@@ -333,5 +333,28 @@ protocols["canberra_3day_passes"] = len(_can)
 protocols["canberra_3day_dark_passes"] = sum(p.is_dark for p in _can)
 numbers["protocols"] = protocols
 
+
+# ---------------------------------------------------------------- v0.3: Micius, finite key, aperture averaging
+from orbitq import aperture_averaging_factor, pass_finite_key
+from orbitq.presets import (
+    MICIUS_2016_FITTED_EXTINCTION,
+    MICIUS_2016_MEASURED,
+    micius_2016_comparison,
+)
+
+numbers["micius"] = {
+    "measured": MICIUS_2016_MEASURED,
+    "nofit": micius_2016_comparison(None),
+    "fit": micius_2016_comparison(MICIUS_2016_FITTED_EXTINCTION),
+    "alpha_fit": MICIUS_2016_FITTED_EXTINCTION,
+}
+numbers["aperture"] = {
+    f"A_{d}m_{el}deg": aperture_averaging_factor(d, el) for d in (0.1, 1.0) for el in (90, 45, 20, 10)
+}
+fk_night = pass_finite_key(night, pulse_rate_hz=1e8, mu=(0.5, 0.1, 0.0), intrinsic_error=0.01,
+                           gate_window_s=1e-9)
+numbers["finite_key_matera_night"] = {"bits": fk_night.key_length_bits, "qber": fk_night.qber_x,
+                                      "phase_error": fk_night.phase_error_x}
+
 (OUT / "numbers.json").write_text(json.dumps(numbers, indent=2, default=float))
 print(json.dumps(numbers, indent=2, default=float))

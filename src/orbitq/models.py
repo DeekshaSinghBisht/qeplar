@@ -98,6 +98,10 @@ _BUILTIN_STATIONS: dict[str, GroundStation] = {
     "hawaii": GroundStation(
         name="Hawaii", latitude_deg=19.82, longitude_deg=-155.47, altitude_m=3000.0
     ),
+    # Xinglong Observatory, the Micius QKD ground station (Liao et al. 2017)
+    "xinglong": GroundStation(
+        name="Xinglong", latitude_deg=40.39587, longitude_deg=117.57746, altitude_m=890.0
+    ),
 }
 
 
@@ -150,6 +154,13 @@ class SimulationConfig(BaseModel):
     field_of_view_urad: float = Field(default=50.0, gt=0.0, le=10000.0)
     filter_bandwidth_nm: float = Field(default=1.0, gt=0.0, le=100.0)
     min_elevation_deg: float = Field(default=10.0, ge=-90.0, le=90.0)
+    pointing_jitter_urad: float = Field(
+        default=0.0, ge=0.0, le=1000.0, description="RMS transmitter pointing error per axis"
+    )
+    aperture_averaging: bool = Field(
+        default=True, description="Report the aperture-averaged (collected-power) scintillation index"
+    )
+    include_moon: bool = Field(default=True, description="Add scattered moonlight in AUTO weather")
 
     @field_validator("start_time_utc")
     @classmethod
