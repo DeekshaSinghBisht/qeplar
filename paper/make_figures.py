@@ -1,4 +1,4 @@
-"""Reproduce every figure and number in the OrbitQ software paper.
+"""Reproduce every figure and number in the Qeplar software paper.
 
     pip install -e ".[all]"
     python paper/make_figures.py
@@ -19,20 +19,20 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from orbitq import (
+from qeplar import (
     WeatherProfile,
     get_builtin_station,
     pass_average_skr,
     simulate_pass,
 )
-from orbitq.atmosphere import (
+from qeplar.atmosphere import (
     beer_lambert_transmittance,
     fried_parameter,
     geometric_transmittance,
     scintillation_index,
 )
-from orbitq.channel import bb84_secret_key_rate, bb84_secret_key_rate_fading
-from orbitq.exporters import (
+from qeplar.channel import bb84_secret_key_rate, bb84_secret_key_rate_fading
+from qeplar.exporters import (
     build_qiskit_noise_model,
     qiskit_noise_model_dict,
     stim_schedule_text,
@@ -222,8 +222,8 @@ try:
     from sgp4.api import Satrec
     from skyfield.api import EarthSatellite, load, wgs84
 
-    from orbitq.propagation import compute_pass_geometry
-    from orbitq.solar import sun_elevation_deg
+    from qeplar.propagation import compute_pass_geometry
+    from qeplar.solar import sun_elevation_deg
 
     tsc = load.timescale(builtin=True)
     sk = EarthSatellite(L1, L2, "ISS", tsc)
@@ -275,7 +275,7 @@ numbers["stations"] = rows
 
 
 # ----------------------------------------------------------------- v0.2: protocols, passes, QEC
-from orbitq import (
+from qeplar import (
     bbm92_key_rate,
     bbm92_parameters,
     decoy_bb84_key_rate,
@@ -335,8 +335,8 @@ numbers["protocols"] = protocols
 
 
 # ---------------------------------------------------------------- v0.3: Micius, finite key, aperture averaging
-from orbitq import aperture_averaging_factor, pass_finite_key
-from orbitq.presets import (
+from qeplar import aperture_averaging_factor, pass_finite_key
+from qeplar.presets import (
     MICIUS_2016_FITTED_EXTINCTION,
     MICIUS_2016_MEASURED,
     micius_2016_comparison,
@@ -359,8 +359,8 @@ numbers["finite_key_matera_night"] = {"bits": fk_night.key_length_bits, "qber": 
 # ---------------------------------------------------------------- v0.4: real orbits, SOTA, campaign
 from sgp4.api import Satrec
 
-from orbitq import clock_doppler, get_builtin_station
-from orbitq.presets import (
+from qeplar import clock_doppler, get_builtin_station
+from qeplar.presets import (
     campaign_summary,
     historical_tle,
     micius_campaign_comparison,
@@ -374,7 +374,7 @@ campaign = micius_campaign_comparison()
 numbers["micius_campaign"] = {"summary": campaign_summary(campaign), "rows": campaign}
 
 # ---------------------------------------------------------------- v0.5: Micius entanglement, turbulence coupling
-from orbitq.presets import (
+from qeplar.presets import (
     YIN_2020_SINGLE_LINK,
     micius_campaign_turbulence_sensitivity,
     yin2017_coincidence_check,
@@ -396,7 +396,7 @@ _st = get_builtin_station("koganei")
 _t0 = datetime(2016, 8, 5, 13, 55, tzinfo=timezone.utc)
 _ts = [_t0 + timedelta(seconds=k) for k in range(0, 540, 5)]
 _mins = [(t - datetime(2016, 8, 5, 13, 59, 41, 200000, tzinfo=timezone.utc)).total_seconds() / 60 for t in _ts]
-a.plot(_mins, [clock_doppler(_sat, _st, t, 10e6)[0] for t in _ts], label="OrbitQ (Space-Track TLE)")
+a.plot(_mins, [clock_doppler(_sat, _st, t, 10e6)[0] for t in _ts], label="Qeplar (Space-Track TLE)")
 a.plot([-41.2 / 60], [96.5], "o", color="C3", label="measured [Takenaka 2017]")
 a.axhline(0, color="k", lw=0.4)
 a.set_xlabel("time from published TCA (min)")
@@ -416,7 +416,7 @@ b.plot(_l, _l, "k-", lw=0.6)
 b.plot(_l, 2 * _l, "k:", lw=0.6)
 b.plot(_l, _l / 2, "k:", lw=0.6)
 b.set_xlabel("measured peak sifted rate (kb/s)")
-b.set_ylabel("OrbitQ (kb/s)")
+b.set_ylabel("Qeplar (kb/s)")
 b.legend(fontsize=6.5, loc="upper left")
 b.set_title(f"(b) Micius QKD, {len(_m)}/23 orbits", fontsize=8)
 _xs = np.array(YIN_2020_SINGLE_LINK["range_km"])
@@ -424,7 +424,7 @@ for ep, col, lab in (("previous", "C0", "2016"), ("current", "C2", "2018")):
     c.errorbar(_xs, YIN_2020_SINGLE_LINK[f"{ep}_db"], fmt="o", ms=3.5, color=col,
                label=f"measured {lab}")
     c.plot(_xs, yin_single[ep]["model_db"], "-", color=col, lw=1.0,
-           label=f"OrbitQ +{yin_single[ep]['offset_db']:.1f} dB")
+           label=f"Qeplar +{yin_single[ep]['offset_db']:.1f} dB")
 c.set_xlabel("Micius–Delingha range (km)")
 c.set_ylabel("single-link attenuation (dB)")
 c.legend(fontsize=6.0, loc="upper left")
@@ -435,9 +435,9 @@ for ext in ("pdf", "png"):
 plt.close(fig)
 
 # ---------------------------------------------------------------- v0.8 checks
-import orbitq as _oq
-from orbitq.links import micius_uplink_check
-from orbitq.presets import aeronet_sky_comparison, yin_chsh_check
+import qeplar as _oq
+from qeplar.links import micius_uplink_check
+from qeplar.presets import aeronet_sky_comparison, yin_chsh_check
 
 _bell = yin_chsh_check()
 numbers["v08_chsh"] = {ep: {"measured": v["measured_chsh"], "predicted": v["predicted_chsh"],

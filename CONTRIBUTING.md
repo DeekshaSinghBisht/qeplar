@@ -1,12 +1,12 @@
-# Contributing to OrbitQ
+# Contributing to Qeplar
 
-Thanks for helping. OrbitQ is a research tool, so **every physical model must be
+Thanks for helping. Qeplar is a research tool, so **every physical model must be
 traceable to a published source and covered by a test against a published number**.
 
 ## Development setup
 
 ```bash
-git clone https://github.com/orbitq/orbitq && cd orbitq
+git clone https://github.com/DeekshaSinghBisht/qeplar && cd qeplar
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev,qiskit,stim]"
 pytest                       # ~370 tests, ~20 s
@@ -25,15 +25,15 @@ mypy src
    `CHANGELOG.md` and update `paper/numbers.json` by running
    `python paper/make_figures.py`.
 4. **Type hints and a NumPy-style docstring** for every public function. Public names
-   are exported in `src/orbitq/__init__.py` (`__all__` is kept sorted; `ruff --fix` does it).
+   are exported in `src/qeplar/__init__.py` (`__all__` is kept sorted; `ruff --fix` does it).
 
 ## Adding a validation experiment
 
 Validation runs use **historical orbital elements**, not fitted orbits:
 
 1. Add the event to `EVENTS` in `scripts/fetch_historical_tles.py` and run it. This
-   regenerates `src/orbitq/data/historical_tles.json`.
-2. Add measured values and link parameters to `src/orbitq/presets.py`, quoting the
+   regenerates `src/qeplar/data/historical_tles.json`.
+2. Add measured values and link parameters to `src/qeplar/presets.py`, quoting the
    table or figure each number comes from.
 3. Add a `_validate_<name>` branch in `cli.py` and tests in
    `tests/test_validation_*.py`.
@@ -41,7 +41,7 @@ Validation runs use **historical orbital elements**, not fitted orbits:
 
 ## Reporting bugs
 
-Open an issue with the OrbitQ version (`orbitq --version`), the full command or
+Open an issue with the Qeplar version (`qeplar --version`), the full command or
 script, and the expected versus observed output. For physics disagreements, include
 the reference you are comparing against.
 

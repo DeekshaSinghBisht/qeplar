@@ -18,10 +18,10 @@
 
 \begin{document}
 
-\title{OrbitQ: An Open-Source Python Library Mapping Satellite Orbits to Time-Dependent Quantum Channel Models}
+\title{Qeplar: An Open-Source Python Library Mapping Satellite Orbits to Time-Dependent Quantum Channel Models}
 
-\author{\IEEEauthorblockN{OrbitQ Contributors}
-\IEEEauthorblockA{\url{https://github.com/orbitq/orbitq}}}
+\author{\IEEEauthorblockN{Qeplar Contributors}
+\IEEEauthorblockA{\url{https://github.com/DeekshaSinghBisht/qeplar}}}
 
 \maketitle
 
@@ -29,7 +29,7 @@
 Designing satellite quantum key distribution (QKD) and entanglement-distribution
 networks requires translating orbital mechanics into quantum channel parameters,
 a step that is today re-implemented ad hoc by nearly every research group.
-We present \textsc{OrbitQ}, a pip-installable, typed and tested Python library
+We present \textsc{Qeplar}, a pip-installable, typed and tested Python library
 that takes a Two-Line Element set, a ground station and an atmospheric profile,
 and produces the time-dependent transmittance $\eta(t)$, background photon rate
 and equivalent depolarizing probability of the downlink. The pipeline combines
@@ -43,7 +43,7 @@ noise models and Stim noise schedules that can be injected into QEC circuits. We
 (\SI{0.0004}{\degree} elevation, \SI{2.5}{m} range agreement), the solar model against
 the JPL DE421 ephemeris (\SI{0.005}{\degree}), and both simulator exporters
 statistically against closed-form predictions. Using historical Space-Track orbits
-(no orbit fitting), we compare OrbitQ with five satellite experiments.
+(no orbit fitting), we compare Qeplar with five satellite experiments.
 For Micius, the published pass geometry is reproduced to \SI{0.3}{km}, and a single
 fitted loss parameter predicts the sifted rates at \SI{645}{km} and \SI{1200}{km}
 to within 7\% and 28\%. For SOCRATES/SOTA, closest approach agrees to \SI{0.1}{s}
@@ -83,7 +83,7 @@ topocentric geometry on one side, atmospheric optics and quantum-information
 mappings on the other. In practice each team writes custom scripts, which are
 rarely tested, shared or comparable across papers.
 
-\textsc{OrbitQ} packages this pipeline as research infrastructure. Its design goals are
+\textsc{Qeplar} packages this pipeline as research infrastructure. Its design goals are
 (i) \emph{correctness}, with every model documented with equations and
 references, and cross-validated where independent implementations exist;
 (ii) \emph{reproducibility}, with no runtime downloads, validated inputs
@@ -105,16 +105,16 @@ validated configuration and result schemas, and \texttt{cli} exposes eleven
 Typer commands, among them:
 
 \begin{lstlisting}
-orbitq passes --tle iss.tle --station canberra \
+qeplar passes --tle iss.tle --station canberra \
     --days 3 --dark-only
-orbitq simulate --tle iss.tle --station matera \
+qeplar simulate --tle iss.tle --station matera \
     --duration 600 --weather auto --output pass.csv
-orbitq export -i pass.csv --format qiskit -o noise.json
-orbitq export -i pass.csv --format stim   -o pass.stim
-orbitq benchmark -i pass.csv --protocol decoy
-orbitq plan --walker 6/3/1@500 --clouds expected \
+qeplar export -i pass.csv --format qiskit -o noise.json
+qeplar export -i pass.csv --format stim   -o pass.stim
+qeplar benchmark -i pass.csv --protocol decoy
+qeplar plan --walker 6/3/1@500 --clouds expected \
     --schedule exact --relay graz,xinglong
-orbitq run examples/scenarios/campaign.yaml
+qeplar run examples/scenarios/campaign.yaml
 \end{lstlisting}
 
 \noindent The equivalent Python API returns a list of \texttt{PassResult}
@@ -170,7 +170,7 @@ $A=0.0026$--$0.02$, and the power scintillation $A\sigma_I^2$ feeds the fading m
 \textbf{Background and illumination.} The sky count rate scales a reference
 rate (\SI{1}{kHz} for a \SI{1}{m}, \SI{50}{\micro rad}, \SI{1}{nm} receiver,
 which we verified radiometrically) with aperture, field of view, bandwidth and an
-illumination factor $S$. With \texttt{-{}-weather auto}, OrbitQ computes the solar
+illumination factor $S$. With \texttt{-{}-weather auto}, Qeplar computes the solar
 elevation at each step with the Meeus algorithm~\cite{meeus1998} and sets
 $S(\theta_\odot)$ by log-linear interpolation from 1 (sun below
 \SI{-18}{\degree}) through twilight, following measured sky-brightness
@@ -191,10 +191,10 @@ transmittance needed for \SI{1}{bit/s} from $3.9\times10^{-5}$ to
 $4.9\times10^{-6}$ at $\sigma_I^2=1.1$ (Fig.~\ref{fig:turb}, right), in line
 with Vasylyev \emph{et al.}~\cite{vasylyev2016}. This benefit assumes each
 fading realisation is processed separately; block processing recovers
-$R(\bar\eta)$, and OrbitQ reports both figures.
+$R(\bar\eta)$, and Qeplar reports both figures.
 
 \textbf{Practical protocols.} The ideal-source rate above is an upper bound.
-For attenuated-laser sources OrbitQ implements vacuum\,+\,weak decoy-state BB84
+For attenuated-laser sources Qeplar implements vacuum\,+\,weak decoy-state BB84
 with the GLLP rate and the analytic bounds of Ma \emph{et al.}~\cite{ma2005}, and
 for a satellite pair source the BBM92~\cite{bbm92} dual downlink with
 coincidences $C=R_{pair}\eta_A\eta_B$ and accidentals $S_AS_B\tau_c$
@@ -204,7 +204,7 @@ golden-section search (\SI{0.1}{s}) and flags passes with the sun below
 \SI{-12}{\degree}. \texttt{inject\_stim\_schedule} inserts the per-step
 noise into arbitrary Stim circuits, such as QEC memories, one round per time step.
 
-\textbf{Finite key.} A pass yields only $\sim\!10^6$ detections, so OrbitQ also
+\textbf{Finite key.} A pass yields only $\sim\!10^6$ detections, so Qeplar also
 evaluates the decoy-BB84 finite-key length of Lim \emph{et al.}~\cite{lim2014}
 (Hoeffding-bounded decoy estimates, sampling bound on the phase error,
 $\varepsilon_{sec}$/$\varepsilon_{cor}$), treating the whole pass as one block
@@ -242,7 +242,7 @@ The geometry agrees with Skyfield's independent topocentric implementation over
 a full ISS pass. This cross-check exposed, and led us to fix, a missing
 $\boldsymbol\omega\times\mathbf r$ term that had biased the range rate by up to
 \SI{286}{m/s}. Simulator exports are checked statistically
-(Fig.~\ref{fig:val}): OrbitQ's $p_{err}$ is converted to Stim's Pauli
+(Fig.~\ref{fig:val}): Qeplar's $p_{err}$ is converted to Stim's Pauli
 parametrisation ($p_{\rm stim}=\tfrac34p_{err}$, since \texttt{DEPOLARIZE1(3/4)}
 is the fully depolarizing channel), and to Qiskit's
 \texttt{depolarizing\_error}, whose convention matches $p_{err}$ directly.
@@ -264,7 +264,7 @@ over-predicts the detections by $2.8\times$. We fit only the extinction
 \SI{8.0}{dB} at \SI{1200}{km}, lumping turbulence-coupling and residual pointing
 loss) to the detection total. The range dependence then follows: the sifted
 rates at the two ends of the pass match to 7\% and 28\%. Fed with the
-\emph{measured} decoy statistics, OrbitQ's estimators bracket the published key
+\emph{measured} decoy statistics, Qeplar's estimators bracket the published key
 (\num{1.63e5} finite-key $\le$ \num{3.01e5} $\le$ \num{4.98e5} asymptotic).
 
 \textbf{Micius campaign.} Twelve of the 23 orbits listed by~\cite{liao2017} match a
@@ -310,14 +310,14 @@ $\times0.56$ of the published one, too few for any key. Near the threshold, a
 \textbf{SOCRATES/SOTA.} As an independent satellite, station and team, we
 used the 5~Aug 2016 downlink of the \SI{50}{kg} SOCRATES microsatellite to
 NICT Koganei~\cite{takenaka2017}. The orbit comes from a TLE \SI{13}{h} older than
-the pass. OrbitQ places closest approach \SI{0.1}{s} after the published
+the pass. Qeplar places closest approach \SI{0.1}{s} after the published
 22:59:41.2~JST, at \SI{744.6}{km} (published \SI{744}{km}), and gives
 \SI{802.4}{km} at the link-budget epoch (published \SI{802}{km}). The predicted
 Doppler shift of the 10~MHz SOTA clock is \SI{+89.7}{Hz} with a drift of
 \SI{-1.91}{Hz/s}. The measured values are \SI{+96.5}{Hz} and \SI{-2.25}{Hz/s};
 they also contain the free-running oscillator offset (Fig.~\ref{fig:real}a).
 The published space losses (\SI{-57.8}{dB}, \SI{-56.9}{dB}) are reproduced to
-\SI{0.1}{dB} once the paper's top-hat beam convention is adopted. OrbitQ's
+\SI{0.1}{dB} once the paper's top-hat beam convention is adopted. Qeplar's
 Gaussian convention is \SI{1.59}{dB} lower for the same FWHM.
 
 \textbf{Forward checks without fitting (v0.8).} Table~\ref{tab:forward} lists three
@@ -339,7 +339,7 @@ $\times1.35$--1.54, a known limit of a single Henyey--Greenstein phase function.
 \centering\footnotesize
 \begin{tabular}{@{}llr@{}}
 \toprule
-Quantity & Measured & OrbitQ \\
+Quantity & Measured & Qeplar \\
 \midrule
 CHSH $S$, 2017~\cite{yin2017} & $2.37\pm0.09$ & 2.334 \\
 CHSH $S$, 2020~\cite{yin2020} & $2.56\pm0.07$ & 2.574 \\
@@ -360,7 +360,7 @@ Sky radiance, \SI{1020}{nm} & ratio 1 & 0.93 (0.24 dex) \\
 clock and the measured offset~\cite{takenaka2017}. (b) Out-of-sample peak sifted
 rates for the geometry-matched Micius QKD orbits~\cite{liao2017}. Lines: 1:1 and
 factor~2. (c) Micius--Delingha single-link attenuation~\cite{yin2020}, measured
-(points) and OrbitQ with one constant offset per epoch (lines).}
+(points) and Qeplar with one constant offset per epoch (lines).}
 \label{fig:real}
 \end{figure*}
 
@@ -420,7 +420,7 @@ Key, $\varepsilon=10^{-9}$ (bits) & \num{3.01e5} & \num{6.9e5} & \num{1.5e5} \\
 \centering
 \includegraphics[width=\columnwidth]{fig_validation.pdf}
 \caption{Exporter validation: per-step error rates sampled from Stim (single
-stored qubit) and from Qiskit Aer (Bell pair) under OrbitQ-generated noise,
+stored qubit) and from Qiskit Aer (Bell pair) under Qeplar-generated noise,
 compared with closed-form predictions.}
 \label{fig:val}
 \end{figure}
@@ -494,7 +494,7 @@ scintillation strengths (per-realisation processing).}
 % ---------------------------------------------------------------------------
 \section{Limitations and Outlook}
 
-OrbitQ~0.8 deliberately favours transparent, first-order models. The daylight
+Qeplar~0.8 deliberately favours transparent, first-order models. The daylight
 sky toward the satellite comes from CIE standard skies or from single-scattering
 radiative transfer with the Earth's shadow and a first-order multiple-scattering
 correction; deep twilight falls back to an empirical curve, and moonlight uses a
@@ -514,7 +514,7 @@ and time-correlated cloud fields.
 
 \section{Availability}
 
-OrbitQ is MIT-licensed and installable with \texttt{pip install orbitq}
+Qeplar is MIT-licensed and installable with \texttt{pip install qeplar}
 (extras: \texttt{[qiskit,stim,skyfield,optimize,yaml]}). The repository contains the full
 physics documentation (\texttt{docs/physics.md}, 60 references), a MkDocs user
 guide, seven tutorial notebooks, scenario files, and the

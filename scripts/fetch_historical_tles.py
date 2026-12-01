@@ -1,4 +1,4 @@
-"""Rebuild ``src/orbitq/data/historical_tles.json`` from the public Space-Track archive.
+"""Rebuild ``src/qeplar/data/historical_tles.json`` from the public Space-Track archive.
 
 The element sets come from Space-Track.org (18th Space Defense Squadron) via
 the public Hugging Face mirror ``oxzoid/space-track-tle-history``, which
@@ -9,7 +9,7 @@ event, which is what an operator would have used.
 Usage::
 
     pip install pyarrow
-    python scripts/fetch_historical_tles.py --cache ~/.cache/orbitq-tle
+    python scripts/fetch_historical_tles.py --cache ~/.cache/qeplar-tle
 
 The yearly files are about 350–400 MB each and are streamed row group by row group.
 """
@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 MIRROR = "https://huggingface.co/datasets/oxzoid/space-track-tle-history/resolve/main/data/tle_{year}.parquet"
-OUT = Path(__file__).resolve().parents[1] / "src" / "orbitq" / "data" / "historical_tles.json"
+OUT = Path(__file__).resolve().parents[1] / "src" / "qeplar" / "data" / "historical_tles.json"
 
 # (key, NORAD id, international designator, UTC instant the TLE must precede)
 EVENTS: list[tuple[str, int, str, datetime]] = [
@@ -97,7 +97,7 @@ def _to_tle(row: dict, intl: str) -> tuple[str, str]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--cache", type=Path, default=Path.home() / ".cache" / "orbitq-tle")
+    ap.add_argument("--cache", type=Path, default=Path.home() / ".cache" / "qeplar-tle")
     args = ap.parse_args()
     years = sorted({t.year for *_, t in EVENTS})
     ids = {n for _, n, _, _ in EVENTS}

@@ -27,7 +27,7 @@ jobs:
       - name: Type-check (mypy)
         run: mypy src
       - name: Run tests
-        run: pytest --cov=orbitq --cov-report=term-missing --cov-report=xml
+        run: pytest --cov=qeplar --cov-report=term-missing --cov-report=xml
       - name: Coverage badge and summary
         if: matrix.python-version == '3.12'
         run: |
@@ -123,14 +123,14 @@ jobs:
         run: |
           python -m venv /tmp/venv
           /tmp/venv/bin/pip install dist/*.whl
-          /tmp/venv/bin/orbitq --version
-          /tmp/venv/bin/orbitq simulate --tle examples/iss.tle --station matera \
+          /tmp/venv/bin/qeplar --version
+          /tmp/venv/bin/qeplar simulate --tle examples/iss.tle --station matera \
             --duration 600 --start 2024-01-01T15:07:00Z --output /tmp/pass.csv
-          /tmp/venv/bin/orbitq benchmark --input /tmp/pass.csv --fading
+          /tmp/venv/bin/qeplar benchmark --input /tmp/pass.csv --fading
           # package data (historical TLEs) must be inside the wheel
-          /tmp/venv/bin/orbitq validate sota
-          /tmp/venv/bin/orbitq validate micius
-          /tmp/venv/bin/orbitq validate yin2020
+          /tmp/venv/bin/qeplar validate sota
+          /tmp/venv/bin/qeplar validate micius
+          /tmp/venv/bin/qeplar validate yin2020
       - uses: actions/upload-artifact@v4
         with:
           name: dist

@@ -12,11 +12,11 @@ Andrews & Phillips 2005, §12):
 
 Here ``θ`` is the 1/e² half-angle divergence of the transmitter (as in the
 downlink model), ``k = 2π/λ``, and ``r₀`` is the slant-path Fried parameter
-at the transmitter site (:func:`orbitq.turbulence.fried_parameter_site`).
+at the transmitter site (:func:`qeplar.turbulence.fried_parameter_site`).
 The second term contains both beam wander and short-term spreading. The
 satellite aperture of radius ``a`` then collects
 ``η_geo = 1 − exp(−2a²/W_LT²)``. On top of this come the residual pointing
-loss of the ground terminal (:func:`orbitq.atmosphere.pointing_loss_factor`),
+loss of the ground terminal (:func:`qeplar.atmosphere.pointing_loss_factor`),
 Beer–Lambert extinction and the system efficiency.
 
 :func:`micius_uplink_check` compares this with the Micius teleportation
@@ -45,11 +45,11 @@ from typing import Any
 import numpy as np
 from sgp4.api import Satrec, jday
 
-from orbitq.atmosphere import beer_lambert_transmittance, pointing_loss_factor
-from orbitq.channel import depolarizing_probability
-from orbitq.models import EXTINCTION_PER_KM, GroundStation, WeatherProfile
-from orbitq.propagation import PassArrays, parse_tle, simulate_pass_arrays
-from orbitq.turbulence import fried_parameter_site
+from qeplar.atmosphere import beer_lambert_transmittance, pointing_loss_factor
+from qeplar.channel import depolarizing_probability
+from qeplar.models import EXTINCTION_PER_KM, GroundStation, WeatherProfile
+from qeplar.propagation import PassArrays, parse_tle, simulate_pass_arrays
+from qeplar.turbulence import fried_parameter_site
 
 _R_EARTH_KM = 6371.0
 
@@ -148,7 +148,7 @@ def simulate_uplink_arrays(
 ) -> PassArrays:
     """Simulate a ground → satellite pass. Same geometry as the downlink, with the uplink channel.
 
-    The result is a :class:`~orbitq.propagation.PassArrays`, so every
+    The result is a :class:`~qeplar.propagation.PassArrays`, so every
     downstream tool (protocols, finite key, exporters) works unchanged.
     ``background_rate_hz`` is the count rate of the *satellite* detector:
     dark counts plus Earthshine and city light in its field of view (a few
@@ -199,7 +199,7 @@ def micius_uplink_check(pointing_jitter_urad: float | None = None) -> dict[str, 
     and the published (diffraction-only) budget.
     """
     m = MICIUS_UPLINK
-    from orbitq.models import get_builtin_station
+    from qeplar.models import get_builtin_station
 
     st = get_builtin_station(m["station"])
     jit = m["pointing_jitter_urad"] if pointing_jitter_urad is None else pointing_jitter_urad
@@ -313,7 +313,7 @@ def simulate_isl(
     which is small in space unless the sun or the sunlit Earth is in the
     field of view. Rates are zero when the line of sight is blocked.
     """
-    from orbitq.channel import bb84_secret_key_rate, decoy_bb84_key_rate
+    from qeplar.channel import bb84_secret_key_rate, decoy_bb84_key_rate
 
     g = isl_geometry(tle_a, tle_b, start_time_utc, duration_s, step_s, min_grazing_altitude_km)
     eta = np.asarray(isl_transmittance(g["range_km"], divergence_urad, tx_diameter_m, rx_diameter_m, wavelength_nm,

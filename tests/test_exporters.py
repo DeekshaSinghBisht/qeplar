@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from orbitq.exporters import (
+from qeplar.exporters import (
     CSV_COLUMNS,
     export_qiskit_noise_model,
     export_stim_schedule,
@@ -16,7 +16,7 @@ from orbitq.exporters import (
     stim_schedule_text,
     write_pass_csv,
 )
-from orbitq.propagation import simulate_pass
+from qeplar.propagation import simulate_pass
 
 
 @pytest.fixture
@@ -69,9 +69,9 @@ class TestQiskit:
         d = qiskit_noise_model_dict(sample_results)
         assert "basis_gates" in d
         assert "local_noise_properties" in d
-        assert "orbitq" in d
-        assert 0.0 <= d["orbitq"]["depolarizing_prob"] <= 1.0
-        assert d["orbitq"]["n_steps"] == len(sample_results)
+        assert "qeplar" in d
+        assert 0.0 <= d["qeplar"]["depolarizing_prob"] <= 1.0
+        assert d["qeplar"]["n_steps"] == len(sample_results)
 
     def test_local_props_cover_basis(self, sample_results):
         d = qiskit_noise_model_dict(sample_results, basis_gates=["x", "cx"])
@@ -81,7 +81,7 @@ class TestQiskit:
     def test_summary_stats(self, sample_results):
         for stat in ["mean", "max", "median"]:
             d = qiskit_noise_model_dict(sample_results, summary_stat=stat)
-            assert 0.0 <= d["orbitq"]["depolarizing_prob"] <= 1.0
+            assert 0.0 <= d["qeplar"]["depolarizing_prob"] <= 1.0
 
     def test_bad_summary_stat_raises(self, sample_results):
         with pytest.raises(ValueError):
@@ -111,7 +111,7 @@ class TestQiskit:
         assert "cx" in nm.noise_instructions
 
     def test_aer_runs_noisy_circuit(self, pass_results):
-        """Integration: OrbitQ noise model drives a real Aer simulation."""
+        """Integration: Qeplar noise model drives a real Aer simulation."""
         pytest.importorskip("qiskit_aer", reason="qiskit-aer not installed")
         from qiskit import QuantumCircuit, transpile
         from qiskit_aer import AerSimulator
@@ -220,7 +220,7 @@ class TestStimInjection:
 
     @staticmethod
     def _flat(p_values):
-        from orbitq.models import PassResult
+        from qeplar.models import PassResult
 
         t0 = datetime(2024, 1, 1, tzinfo=timezone.utc)
         return [PassResult(time_utc=t0 + timedelta(seconds=10 * i), elevation_deg=45.0, azimuth_deg=0.0,

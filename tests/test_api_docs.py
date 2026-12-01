@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-import orbitq
+import qeplar
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -21,14 +21,14 @@ def _load_script():
 
 def test_submodule_list_covers_package():
     mods = _load_script().submodules()
-    assert mods[0] == "orbitq"
+    assert mods[0] == "qeplar"
     for name in ("channel", "finite_key", "turbulence", "presets", "cli"):
-        assert f"orbitq.{name}" in mods
+        assert f"qeplar.{name}" in mods
 
 
 def test_every_public_name_has_a_docstring():
-    missing = [n for n in orbitq.__all__
-               if callable(getattr(orbitq, n)) and not (getattr(orbitq, n).__doc__ or "").strip()]
+    missing = [n for n in qeplar.__all__
+               if callable(getattr(qeplar, n)) and not (getattr(qeplar, n).__doc__ or "").strip()]
     assert missing == []
 
 
@@ -36,10 +36,10 @@ def test_build_api_docs(tmp_path):
     pytest.importorskip("pdoc")
     pages = _load_script().build(tmp_path / "api")
     names = {p.relative_to(tmp_path / "api").as_posix() for p in pages}
-    assert {"index.html", "orbitq.html", "orbitq/finite_key.html", "orbitq/channel.html"} <= names
-    html = (tmp_path / "api" / "orbitq" / "finite_key.html").read_text(encoding="utf-8")
+    assert {"index.html", "qeplar.html", "qeplar/finite_key.html", "qeplar/channel.html"} <= names
+    html = (tmp_path / "api" / "qeplar" / "finite_key.html").read_text(encoding="utf-8")
     assert "bbm92_symmetric_finite_key" in html
-    assert orbitq.__version__ in html
+    assert qeplar.__version__ in html
 
 
 def test_no_pydantic_undefined_in_docs(tmp_path):
@@ -49,5 +49,5 @@ def test_no_pydantic_undefined_in_docs(tmp_path):
     _load_script().build(out)
     offenders = [p.name for p in out.rglob("*") if p.is_file() and "PydanticUndefined" in p.read_text(encoding="utf-8")]
     assert offenders == []
-    models = (out / "orbitq" / "models.html").read_text(encoding="utf-8")
+    models = (out / "qeplar" / "models.html").read_text(encoding="utf-8")
     assert "&lt;factory&gt;" in models  # SimulationConfig.start_time_utc

@@ -1,5 +1,5 @@
 ---
-title: 'OrbitQ: from satellite orbits to quantum-channel noise models'
+title: 'Qeplar: from satellite orbits to quantum-channel noise models'
 tags:
   - Python
   - quantum key distribution
@@ -7,7 +7,7 @@ tags:
   - astrodynamics
   - free-space optics
 authors:
-  - name: OrbitQ Contributors
+  - name: Qeplar Contributors
     affiliation: 1
 affiliations:
   - name: Independent
@@ -18,7 +18,7 @@ bibliography: paper.bib
 
 # Summary
 
-OrbitQ is a Python library and command-line tool that turns a satellite's
+Qeplar is a Python library and command-line tool that turns a satellite's
 two-line element set (TLE), a ground station and an atmospheric profile into
 the time series a quantum-information scientist needs. For each time step it
 reports the channel transmittance $\eta(t)$, the background photon rate and
@@ -66,8 +66,8 @@ planning, but its two halves are usually studied separately [@sidhu2021].
 - **Quantum simulators.** Qiskit and Stim, in turn, offer no notion of
   orbital geometry.
 
-OrbitQ connects the two with a single typed API (Pydantic models, NumPy
-arrays) and a CLI (`orbitq simulate | passes | plan | run | uplink | isl | export | benchmark | validate`), so a
+Qeplar connects the two with a single typed API (Pydantic models, NumPy
+arrays) and a CLI (`qeplar simulate | passes | plan | run | uplink | isl | export | benchmark | validate`), so a
 pass over a real station can be replayed inside a quantum circuit in a few
 lines. It is aimed at the following users:
 
@@ -87,14 +87,14 @@ and a script to regenerate them.
   count, gives the following:
   - the sifted rate is *predicted* at 645 km (+7 %) and 1200 km (+28 %);
   - the QBER is 1.41 % against 1.1 % measured;
-  - fed with the measured decoy statistics, OrbitQ's finite-key and
+  - fed with the measured decoy statistics, Qeplar's finite-key and
     asymptotic estimators bracket the published key (163 k ≤ 300,939 ≤
     498 k bits).
 - **Micius campaign, 23 orbits.** Twelve rows of the published table match a
   real-TLE night pass, eleven of them to ≤0.3 km. Applied out of sample to
   the other nights, the single-night calibration over-predicts the peak
   sifted rate by a median factor of 1.75, with ×1.44 scatter. Night-to-night
-  atmospheric variation of this size is a property of the data, and OrbitQ
+  atmospheric variation of this size is a property of the data, and Qeplar
   makes it visible. Adding turbulence-induced field-stop coupling loss
   (Kolmogorov OTF, site-referenced $r_0$) and refitting changes the median
   only from 1.75 to 1.74. The calibration night was simply the best of the

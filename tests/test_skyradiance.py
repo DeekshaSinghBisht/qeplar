@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 import numpy as np
 import pytest
 
-from orbitq import (
+from qeplar import (
     SimulationConfig,
     SkyAtmosphere,
     WeatherProfile,
@@ -19,7 +19,7 @@ from orbitq import (
     sky_radiance_rt,
     solar_spectral_irradiance,
 )
-from orbitq.skyradiance import (
+from qeplar.skyradiance import (
     CIE_SKY_TYPES,
     NIGHT_SKY_RADIANCE_REF,
     aerosol_optical_depth,
@@ -216,7 +216,7 @@ def test_config_sky_fields():
 def test_cli_sky_model(tmp_path):
     from typer.testing import CliRunner
 
-    from orbitq.cli import app
+    from qeplar.cli import app
 
     tle = tmp_path / "iss.tle"
     tle.write_text("\n".join(ISS))

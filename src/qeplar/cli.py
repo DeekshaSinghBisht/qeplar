@@ -1,4 +1,4 @@
-"""OrbitQ command-line interface (Typer).
+"""Qeplar command-line interface (Typer).
 
 Commands
 --------
@@ -21,33 +21,33 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from orbitq import __version__
-from orbitq.channel import (
+from qeplar import __version__
+from qeplar.channel import (
     bb84_secret_key_rate,
     decoy_bb84_key_rate,
     pass_average_skr,
     pass_protocol_stats,
 )
-from orbitq.exporters import (
+from qeplar.exporters import (
     export_qiskit_noise_model,
     export_stim_schedule,
     load_pass_csv,
     write_pass_csv,
 )
-from orbitq.finite_key import bbm92_pass_finite_key, pass_finite_key
-from orbitq.models import (
+from qeplar.finite_key import bbm92_pass_finite_key, pass_finite_key
+from qeplar.models import (
     PassResult,
     WeatherProfile,
     get_builtin_station,
     list_builtin_stations,
 )
-from orbitq.passes import find_passes
-from orbitq.propagation import load_tle_file, simulate_pass
-from orbitq.skyradiance import SkyAtmosphere
+from qeplar.passes import find_passes
+from qeplar.propagation import load_tle_file, simulate_pass
+from qeplar.skyradiance import SkyAtmosphere
 
 app = typer.Typer(
-    name="orbitq",
-    help="OrbitQ — space-quantum channel simulation (TLE → quantum noise model).",
+    name="qeplar",
+    help="Qeplar — space-quantum channel simulation (TLE → quantum noise model).",
     add_completion=False,
 )
 console = Console()
@@ -70,9 +70,9 @@ def _parse_start(value: str | None) -> datetime:
 
 @app.callback(invoke_without_command=True)
 def main(ctx: typer.Context, version: bool = typer.Option(False, "--version", "-V")):
-    """OrbitQ CLI."""
+    """Qeplar CLI."""
     if version:
-        typer.echo(f"orbitq {__version__}")
+        typer.echo(f"qeplar {__version__}")
         raise typer.Exit()
     if ctx.invoked_subcommand is None:
         typer.echo(ctx.get_help())
@@ -81,7 +81,7 @@ def main(ctx: typer.Context, version: bool = typer.Option(False, "--version", "-
 @app.command()
 def stations():
     """List built-in ground stations."""
-    table = Table(title="OrbitQ built-in ground stations")
+    table = Table(title="Qeplar built-in ground stations")
     table.add_column("Name")
     table.add_column("Latitude (°)")
     table.add_column("Longitude (°)")
@@ -132,7 +132,7 @@ def passes(
         best = max(shown, key=lambda p: (p.is_dark, p.max_elevation_deg))
         t0 = (best.aos_utc - timedelta(seconds=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
         console.print(
-            f"Simulate the best pass: orbitq simulate --tle {tle} --station {station} "
+            f"Simulate the best pass: qeplar simulate --tle {tle} --station {station} "
             f"--start {t0} --duration {best.duration_s + 60:.0f} --weather auto --output pass.csv"
         )
     if output:
@@ -188,7 +188,7 @@ def plan(
     ),
 ):
     """Plan a QKD campaign: satellites × stations × days → schedule and accumulated key."""
-    from orbitq.constellation import (
+    from qeplar.constellation import (
         load_tle_catalog,
         plan_campaign,
         sun_synchronous_inclination_deg,
@@ -287,7 +287,7 @@ def run(
     """Run a reproducible scenario file (simulate | uplink | plan | isl); see docs/scenarios.md."""
     import json as _json
 
-    from orbitq.scenario import run_scenario
+    from qeplar.scenario import run_scenario
 
     if not Path(scenario).exists():
         raise typer.BadParameter(f"scenario file not found: {scenario}")
@@ -333,7 +333,7 @@ def uplink(
     output: str | None = typer.Option(None, "--output", "-o", help="Output CSV path"),
 ):
     """Simulate a ground → satellite uplink pass (turbulence-broadened beam)."""
-    from orbitq.links import simulate_uplink_arrays
+    from qeplar.links import simulate_uplink_arrays
 
     try:
         sta = get_builtin_station(station)
@@ -371,7 +371,7 @@ def isl(
     pointing_jitter: float = typer.Option(0.5, "--pointing-jitter", min=0.0, help="RMS pointing error µrad"),
 ):
     """Inter-satellite QKD link: visibility, loss and decoy-BB84 key between two satellites."""
-    from orbitq.links import simulate_isl
+    from qeplar.links import simulate_isl
 
     for f in (tle_a, tle_b):
         if not Path(f).exists():
@@ -390,7 +390,7 @@ def isl(
 @app.command()
 def simulate(
     tle: str = typer.Option(..., "--tle", "-t", help="Path to TLE file"),
-    station: str = typer.Option("matera", "--station", "-s", help="Built-in station name (see `orbitq stations`)"),
+    station: str = typer.Option("matera", "--station", "-s", help="Built-in station name (see `qeplar stations`)"),
     duration: float = typer.Option(600.0, "--duration", help="Simulation duration in seconds"),
     step: float = typer.Option(10.0, "--step", help="Time step in seconds"),
     start: str | None = typer.Option(None, "--start", help="Start time ISO 8601 (default: now)"),
@@ -499,7 +499,7 @@ def simulate(
         f"max elevation: {max(r.elevation_deg for r in results):.1f}°"
     )
     if monte_carlo:
-        from orbitq.uncertainty import monte_carlo_key
+        from qeplar.uncertainty import monte_carlo_key
 
         unc = monte_carlo_key((line1, line2), sta, n_samples=max(monte_carlo, 2), rng=seed, **common)
         console.print(f"[bold]Monte Carlo ({max(monte_carlo, 2)} samples, decoy BB84):[/bold] {unc.summary()}")
@@ -695,8 +695,8 @@ def _benchmark_cv(input_csv: str, distance: float | None, v_a: float, xi: float,
                   beta: float, symbol_rate: float) -> None:
     import numpy as np
 
-    from orbitq.cvqkd import cv_pass_key, plob_bound
-    from orbitq.propagation import PassArrays
+    from qeplar.cvqkd import cv_pass_key, plob_bound
+    from qeplar.propagation import PassArrays
 
     if detection not in ("homodyne", "heterodyne"):
         raise typer.BadParameter("--cv-detection must be homodyne or heterodyne")
@@ -740,7 +740,7 @@ def validate(
         help="Micius: use the one-parameter extinction fit (default) or the clear-night default",
     ),
 ):
-    """Compare OrbitQ with published satellite experiments, using historical Space-Track TLEs.
+    """Compare Qeplar with published satellite experiments, using historical Space-Track TLEs.
 
     \b
     micius           Micius → Xinglong decoy BB84, 19 Dec 2016 (Liao et al., Nature 2017)
@@ -773,12 +773,12 @@ def validate(
 
 
 def _validate_uplink() -> None:
-    from orbitq.links import MICIUS_UPLINK, micius_uplink_check
+    from qeplar.links import MICIUS_UPLINK, micius_uplink_check
 
     r = micius_uplink_check()
     m = MICIUS_UPLINK
     t = Table(title="Ngari → Micius uplink (Ren et al., Nature 549, 70, 2017)")
-    for col in ("Range (km)", "Elevation (°)", "Measured (dB)", "Published budget (dB)", "OrbitQ (dB)",
+    for col in ("Range (km)", "Elevation (°)", "Measured (dB)", "Published budget (dB)", "Qeplar (dB)",
                 "No turbulence (dB)", "Beam radius (m)", "r0 (cm)"):
         t.add_column(col, justify="right")
     for row in r["rows"]:
@@ -793,7 +793,7 @@ def _validate_uplink() -> None:
 
 
 def _validate_bell() -> None:
-    from orbitq.presets import yin_chsh_check
+    from qeplar.presets import yin_chsh_check
 
     r = yin_chsh_check()
     t = Table(title="CHSH Bell tests on Micius entanglement distribution (Yin et al. 2017, 2020)")
@@ -820,7 +820,7 @@ def _validate_bell() -> None:
 
 
 def _validate_aeronet() -> None:
-    from orbitq.presets import aeronet_sky_comparison
+    from qeplar.presets import aeronet_sky_comparison
 
     t = Table(title="Sky radiance: radiative transfer model vs AERONET almucantars, GSFC 2019-06-11")
     for col in ("λ (nm)", "Albedo", "Points", "Median ratio", "rms (dex)", "Within ×2",
@@ -843,13 +843,13 @@ def _ratio_table(title: str) -> Table:
     table = Table(title=title)
     table.add_column("Quantity")
     table.add_column("Measured", justify="right")
-    table.add_column("OrbitQ", justify="right")
+    table.add_column("Qeplar", justify="right")
     table.add_column("Ratio", justify="right")
     return table
 
 
 def _validate_micius(fitted: bool) -> None:
-    from orbitq.presets import (
+    from qeplar.presets import (
         MICIUS_2016_FITTED_EXTINCTION,
         MICIUS_2016_MEASURED,
         micius_2016_comparison,
@@ -877,7 +877,7 @@ def _validate_micius(fitted: bool) -> None:
     console.print(table)
     k = micius_measured_key_check()
     console.print(
-        f"Measured decoy statistics (ED Table 4) → OrbitQ estimators: finite-key "
+        f"Measured decoy statistics (ED Table 4) → Qeplar estimators: finite-key "
         f"{k['finite_key_bits']:,.0f} ≤ published {k['published_key_bits']:,.0f} ≤ asymptotic "
         f"{k['asymptotic_key_bits']:,.0f} bits"
     )
@@ -891,7 +891,7 @@ def _validate_micius(fitted: bool) -> None:
 
 
 def _validate_micius_campaign(fitted: bool) -> None:
-    from orbitq.presets import (
+    from qeplar.presets import (
         MICIUS_2016_FITTED_EXTINCTION,
         campaign_summary,
         micius_campaign_comparison,
@@ -933,7 +933,7 @@ def _validate_micius_campaign(fitted: bool) -> None:
 
 
 def _validate_sota() -> None:
-    from orbitq.presets import SOTA_2016_MEASURED, sota_2016_comparison
+    from qeplar.presets import SOTA_2016_MEASURED, sota_2016_comparison
 
     c = sota_2016_comparison()
     m = SOTA_2016_MEASURED
@@ -950,9 +950,9 @@ def _validate_sota() -> None:
         table.add_row(name, fmt.format(meas), fmt.format(model), f"{model / meas:.2f}")
     console.print(table)
     console.print(
-        f"Closest approach: OrbitQ − published = {c['tca_offset_s']:+.1f} s "
+        f"Closest approach: Qeplar − published = {c['tca_offset_s']:+.1f} s "
         f"(peak elevation {c['max_elevation_deg']:.1f}°). Gaussian-beam space loss "
-        f"(OrbitQ default): Tx2 {c['coupling_loss_gaussian_db_Tx2']:.1f} dB, "
+        f"(Qeplar default): Tx2 {c['coupling_loss_gaussian_db_Tx2']:.1f} dB, "
         f"Tx3 {c['coupling_loss_gaussian_db_Tx3']:.1f} dB."
     )
     console.print(
@@ -964,7 +964,7 @@ def _validate_sota() -> None:
 
 
 def _validate_yin2020() -> None:
-    from orbitq.presets import (
+    from qeplar.presets import (
         yin2017_coincidence_check,
         yin2020_single_link_comparison,
         yin2020_two_link_check,
@@ -1014,7 +1014,7 @@ def _validate_yin2020() -> None:
     for name, meas, model, fmt in rows:
         tc.add_row(name, fmt.format(meas), fmt.format(model), f"{model / meas:.2f}")
     console.print(tc)
-    from orbitq.presets import yin2020_finite_key_check
+    from qeplar.presets import yin2020_finite_key_check
 
     fk = yin2020_finite_key_check()
     pub = fk["published"]
@@ -1025,7 +1025,7 @@ def _validate_yin2020() -> None:
     tf.add_row("published", "—", "—", f"{pub['secure_bits']:.0f}", "1.00", f"≈{pub['threshold_qber']:.1%}",
                style="bold")
     for r in fk["grid"]:
-        tf.add_row("OrbitQ (symmetric TLGR)", f"{r['f_ec']:.2f}", f"{r['eps']:.0e}", f"{r['secure_bits']:.0f}",
+        tf.add_row("Qeplar (symmetric TLGR)", f"{r['f_ec']:.2f}", f"{r['eps']:.0e}", f"{r['secure_bits']:.0f}",
                    f"{r['ratio']:.2f}", f"{r['threshold_qber']:.1%}")
     console.print(tf)
     console.print(

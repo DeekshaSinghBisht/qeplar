@@ -17,14 +17,14 @@ import numpy as np
 from pydantic import BaseModel, Field
 from sgp4.api import Satrec, jday
 
-from orbitq.models import GroundStation
-from orbitq.propagation import (
+from qeplar.models import GroundStation
+from qeplar.propagation import (
     compute_pass_geometry,
     parse_tle,
     satellite_ecef_array,
     topocentric_array,
 )
-from orbitq.solar import (
+from qeplar.solar import (
     ASTRONOMICAL_TWILIGHT_DEG,
     NAUTICAL_TWILIGHT_DEG,
     illumination_class,

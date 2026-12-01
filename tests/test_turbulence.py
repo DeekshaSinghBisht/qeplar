@@ -11,10 +11,10 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from orbitq.atmosphere import fried_parameter
-from orbitq.models import SimulationConfig, get_builtin_station
-from orbitq.propagation import simulate_pass
-from orbitq.turbulence import (
+from qeplar.atmosphere import fried_parameter
+from qeplar.models import SimulationConfig, get_builtin_station
+from qeplar.propagation import simulate_pass
+from qeplar.turbulence import (
     _bessel_j1,
     beam_wander_downlink_m2,
     beam_wander_uplink_m2,
@@ -147,7 +147,7 @@ class TestSimulatePassCoupling:
     START = datetime(2016, 12, 19, 16, 48, tzinfo=timezone.utc)
 
     def _run(self, **kw):
-        from orbitq.presets import micius_2016_tle
+        from qeplar.presets import micius_2016_tle
 
         return simulate_pass(micius_2016_tle(), get_builtin_station("xinglong"),
                              start_time_utc=self.START, duration_s=480, step_s=30,

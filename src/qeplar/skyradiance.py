@@ -10,7 +10,7 @@ the satellite is relative to the sun, not only on the solar elevation:
    brightening) and a scattering indicatrix ``f(χ)`` (solar aureole and
    Rayleigh ``cos²χ`` term), where ``χ`` is the angle from the sun. The
    absolute level stays the solar-elevation curve of
-   :func:`orbitq.solar.sky_background_scale`, interpreted as the zenith
+   :func:`qeplar.solar.sky_background_scale`, interpreted as the zenith
    value, so this is the v0.6 model plus a measured angular distribution.
 
 2. **Radiative transfer** (:func:`sky_radiance_rt`). This computes the
@@ -39,9 +39,9 @@ the satellite is relative to the sun, not only on the solar elevation:
    (DISORT/libRadtran).
 
 The radiance converts to the dimensionless *background scale* used by
-:func:`orbitq.channel.background_photon_rate` through
+:func:`qeplar.channel.background_photon_rate` through
 :data:`NIGHT_SKY_RADIANCE_REF`, the reference clear-night radiance of
-OrbitQ's 1 kHz background reference.
+Qeplar's 1 kHz background reference.
 """
 
 from __future__ import annotations
@@ -52,11 +52,11 @@ from typing import Literal
 import numpy as np
 from pydantic import BaseModel, Field, field_validator
 
-from orbitq.solar import sky_background_scale
+from qeplar.solar import sky_background_scale
 
 #: Clear-night sky radiance (W m⁻² sr⁻¹ nm⁻¹) at ~800 nm that corresponds to
-#: OrbitQ's background scale 1 (1 kHz for a 1 m / 50 µrad / 1 nm receiver;
-#: see :mod:`orbitq.models` and docs/physics.md §6).
+#: Qeplar's background scale 1 (1 kHz for a 1 m / 50 µrad / 1 nm receiver;
+#: see :mod:`qeplar.models` and docs/physics.md §6).
 NIGHT_SKY_RADIANCE_REF = 3.0e-7
 
 _R_EARTH_KM = 6371.0
@@ -149,7 +149,7 @@ def cie_sky_background_scale(
 ) -> float | np.ndarray:
     """Background scale toward the satellite: the zenith level times the CIE angular factor.
 
-    The zenith level is :func:`orbitq.solar.sky_background_scale` (solar
+    The zenith level is :func:`qeplar.solar.sky_background_scale` (solar
     elevation only). The angular factor :func:`cie_relative_radiance` applies
     fully for the sun above the horizon and fades out geometrically through
     civil twilight (sun at 0° → −6°), where the sky becomes nearly uniform
@@ -388,7 +388,7 @@ def _ground_reflection(view_el_deg: np.ndarray, sun_el_deg: np.ndarray, albedo: 
 
 
 def radiance_to_background_scale(radiance_w_m2_sr_nm: float | np.ndarray) -> float | np.ndarray:
-    """Convert a sky radiance to OrbitQ's background scale (clear night ≡ 1)."""
+    """Convert a sky radiance to Qeplar's background scale (clear night ≡ 1)."""
     out = np.asarray(radiance_w_m2_sr_nm, float) / NIGHT_SKY_RADIANCE_REF
     return float(out) if np.ndim(out) == 0 else out
 
@@ -400,7 +400,7 @@ def twilight_floor_scale(sun_el_deg: float | np.ndarray) -> float | np.ndarray:
     than ~6° below the horizon, where light scattered more than once from the
     sunlit horizon dominates (Rozenberg 1966; Ugolnikov 1999). This returns
     ``(S_emp(h☉) − 1)·φ(h☉)``, with ``S_emp`` from
-    :func:`orbitq.solar.sky_background_scale` and ``φ`` = 1 below the
+    :func:`qeplar.solar.sky_background_scale` and ``φ`` = 1 below the
     horizon, falling linearly to 0 at +5°, so the radiative-transfer
     background is continuous at sunrise and sunset.
     """

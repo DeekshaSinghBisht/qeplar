@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from orbitq.models import PassResult
+from qeplar.models import PassResult
 
 CSV_COLUMNS = [
     "time_utc",
@@ -153,7 +153,7 @@ def qiskit_noise_model_dict(
         "basis_gates": basis_gates,
         "local_noise_properties": local_props,
         "mitigation": False,
-        "orbitq": {
+        "qeplar": {
             "summary_stat": summary_stat,
             "depolarizing_prob": p,
             "n_steps": len(results),
@@ -179,21 +179,21 @@ def _import_aer_noise():  # pragma: no cover - depends on optional install
         except ImportError as exc:
             raise ImportError(
                 "qiskit-aer is required to build a live NoiseModel. "
-                "Install with: pip install 'orbitq[qiskit]'"
+                "Install with: pip install 'qeplar[qiskit]'"
             ) from exc
     return NoiseModel, depolarizing_error
 
 
 def build_qiskit_noise_model(model_dict: dict[str, Any]) -> Any:
-    """Construct a live ``qiskit_aer.noise.NoiseModel`` from an OrbitQ dict.
+    """Construct a live ``qiskit_aer.noise.NoiseModel`` from an Qeplar dict.
 
     Single-qubit gates receive ``depolarizing_error(p, 1)`` — Qiskit's
-    convention ``rho -> (1-p) rho + p I/2`` matches OrbitQ's ``p_err``
+    convention ``rho -> (1-p) rho + p I/2`` matches Qeplar's ``p_err``
     exactly. Two-qubit gates receive the tensor product of two
     independent single-qubit channels (each qubit traverses the link).
     """
     NoiseModel, depolarizing_error = _import_aer_noise()
-    p = float(model_dict["orbitq"]["depolarizing_prob"])
+    p = float(model_dict["qeplar"]["depolarizing_prob"])
     basis = list(model_dict["basis_gates"])
     nm = NoiseModel(basis_gates=basis)
     one_q = [g for g in basis if g not in TWO_QUBIT_GATES]
@@ -219,7 +219,7 @@ def export_qiskit_noise_model(
     Parameters
     ----------
     results:
-        Pass results from :func:`~orbitq.propagation.simulate_pass`.
+        Pass results from :func:`~qeplar.propagation.simulate_pass`.
     path:
         Output JSON path. If None, only the dict/object is returned.
     return_object:
@@ -245,7 +245,7 @@ def export_qiskit_noise_model(
 # ---------------------------------------------------------------------------
 
 #: Stim's ``DEPOLARIZE1(p)`` applies X, Y, Z each with prob ``p/3``; the
-#: fully mixing channel corresponds to ``p = 3/4``. OrbitQ's ``p_err`` is
+#: fully mixing channel corresponds to ``p = 3/4``. Qeplar's ``p_err`` is
 #: the probability of full randomisation, so ``p_stim = 0.75 * p_err``.
 STIM_FULL_DEPOLARIZATION: float = 0.75
 
@@ -259,7 +259,7 @@ def stim_schedule_text(
 
     Each time step becomes ``DEPOLARIZE1(p) q`` on the target qubit
     followed by ``TICK``, preceded by a comment with the UTC timestamp,
-    elevation and transmittance. ``p = 0.75 * p_err`` converts OrbitQ's
+    elevation and transmittance. ``p = 0.75 * p_err`` converts Qeplar's
     full-randomisation probability to Stim's Pauli parametrisation.
     The text parses directly with ``stim.Circuit(text)`` and can be
     spliced into a memory-experiment circuit to replay the channel.
@@ -270,7 +270,7 @@ def stim_schedule_text(
     if not (0 <= qubit_index < num_qubits):
         raise ValueError(f"qubit_index {qubit_index} out of range for {num_qubits} qubits")
     lines = [
-        f"# OrbitQ Stim schedule: {len(results)} time steps, {num_qubits} qubit(s)",
+        f"# Qeplar Stim schedule: {len(results)} time steps, {num_qubits} qubit(s)",
         f"# Target qubit: {qubit_index}",
         "# p_stim = 0.75 * depolarizing_prob (Stim Pauli parametrisation)",
         "",
@@ -348,7 +348,7 @@ def inject_stim_schedule(
     try:
         import stim
     except ImportError as exc:  # pragma: no cover - optional dependency
-        raise ImportError("stim is required: pip install 'orbitq[stim]'") from exc
+        raise ImportError("stim is required: pip install 'qeplar[stim]'") from exc
     if not results:
         raise ValueError("Cannot inject an empty pass")
     if ticks_per_step < 1:

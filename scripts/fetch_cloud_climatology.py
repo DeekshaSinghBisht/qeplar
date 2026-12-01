@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Build ``src/orbitq/data/cloud_climatology.json`` from ERA5 total cloud cover.
+"""Build ``src/qeplar/data/cloud_climatology.json`` from ERA5 total cloud cover.
 
 Usage::
 
@@ -16,7 +16,7 @@ For every station and calendar month the script stores:
   counted clear when the median night-hour cloud cover is ≤ 20 %, as
   ``[n_clear_after_clear, n_after_clear, n_clear_after_cloudy, n_after_cloudy]``.
 
-The computation itself lives in :func:`orbitq.clouds.climatology_from_hourly`.
+The computation itself lives in :func:`qeplar.clouds.climatology_from_hourly`.
 """
 
 from __future__ import annotations
@@ -30,14 +30,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from orbitq.clouds import climatology_from_hourly, fetch_hourly_cloud_cover
-from orbitq.models import list_builtin_stations
+from qeplar.clouds import climatology_from_hourly, fetch_hourly_cloud_cover
+from qeplar.models import list_builtin_stations
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--years", nargs=2, type=int, default=(2014, 2023))
-    ap.add_argument("-o", "--output", type=Path, default=ROOT / "src" / "orbitq" / "data" / "cloud_climatology.json")
+    ap.add_argument("-o", "--output", type=Path, default=ROOT / "src" / "qeplar" / "data" / "cloud_climatology.json")
     args = ap.parse_args()
     y0, y1 = args.years
     out: dict = {

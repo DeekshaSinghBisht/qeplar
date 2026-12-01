@@ -4,13 +4,13 @@ A scenario file describes a complete, reproducible run: satellite, station,
 simulation settings, protocol and outputs. Run it with
 
 ```bash
-orbitq run examples/scenarios/matera_pass.toml          # rich table
-orbitq run examples/scenarios/campaign.yaml --json      # machine-readable summary
+qeplar run examples/scenarios/matera_pass.toml          # rich table
+qeplar run examples/scenarios/campaign.yaml --json      # machine-readable summary
 ```
 
-or from Python, with `orbitq.run_scenario("file.toml")`. That function also
+or from Python, with `qeplar.run_scenario("file.toml")`. That function also
 accepts an already-parsed `dict`. The file formats are TOML (recommended),
-YAML (needs `pip install "orbitq[yaml]"`) and JSON. Relative paths (TLE files
+YAML (needs `pip install "qeplar[yaml]"`) and JSON. Relative paths (TLE files
 and outputs) are resolved against the scenario file's directory, not the
 current directory.
 
@@ -23,7 +23,7 @@ current directory.
 | `[satellite]` | `tle_file` | Path to a TLE file (2 or 3 lines) |
 | | `tle` | Two-element list, or a string containing both lines |
 | | `historical` | Bundled Space-Track TLE: `micius_2016-12-19` (any Micius campaign night), `socrates_2016-08-05` |
-| `[station]` | `name` | Built-in station (`orbitq stations`) |
+| `[station]` | `name` | Built-in station (`qeplar stations`) |
 | | `latitude_deg`, `longitude_deg`, `altitude_m`, … | A custom `GroundStation` (all fields) |
 | `[output]` | `csv` | Per-step CSV (simulate/uplink) or contact list (plan) |
 | | `json` | The run summary as JSON |

@@ -1,12 +1,12 @@
-# OrbitQ Physics Documentation
+# Qeplar Physics Documentation
 
-This document collects the mathematical models implemented in OrbitQ,
+This document collects the mathematical models implemented in Qeplar,
 with literature citations. It is intended to make the library's physics
 auditable — every equation below maps directly to a function in the code.
 
 ## 1. Orbital propagation and pass geometry
 
-OrbitQ propagates TLE (Two-Line Element) data with the SGP4 analytical
+Qeplar propagates TLE (Two-Line Element) data with the SGP4 analytical
 theory [1]. The satellite state vector is obtained in the Earth-Centred
 Inertial (ECI) frame, rotated to the Earth-Centred Earth-Fixed (ECEF)
 frame using Greenwich Mean Sidereal Time (GMST, IAU 1982 formula), and
@@ -20,7 +20,7 @@ From the ENU line-of-sight vector $(\rho_E, \rho_N, \rho_U)$:
 - **Range rate:** $\dot{L} = \mathbf{v}_{sat} \cdot \hat{\rho}$ (station is Earth-fixed)
 - **Doppler shift:** $\Delta f = -(\dot{L}/c)\, f_0$, with $f_0 = c/\lambda$
 
-Implemented in `src/orbitq/propagation.py` (`compute_pass_geometry`,
+Implemented in `src/qeplar/propagation.py` (`compute_pass_geometry`,
 `simulate_pass`).
 
 ## 2. Geometric (diffraction / divergence) loss
@@ -74,7 +74,7 @@ $\zeta = 90^\circ - \theta$ and wavenumber $k = 2\pi/\lambda$:
 
 $$r_0 = \left[0.423\, k^2 \sec\zeta \int_0^\infty C_n^2(h)\, dh\right]^{-3/5}.$$
 
-At zenith with the default profile, OrbitQ gives $r_0 \approx 5$–$6$ cm at
+At zenith with the default profile, Qeplar gives $r_0 \approx 5$–$6$ cm at
 500 nm and $\approx 0.11$ m at 810 nm (via $r_0 \propto \lambda^{6/5}$), matching
 the standard HV-5/7 benchmark of $\sim$5 cm at 0.5 µm [5, 6].
 
@@ -131,7 +131,7 @@ $\Delta\lambda = 1$ nm, $\eta_{sys} = 0.5$ and $\lambda = 810$ nm:
 
 | Sky | $L_\lambda$ (W m⁻² sr⁻¹ nm⁻¹) | $R$ |
 |---|---|---|
-| OrbitQ night reference (conservative, mildly light-polluted) | $3\times10^{-7}$ | ≈ 0.9 kHz |
+| Qeplar night reference (conservative, mildly light-polluted) | $3\times10^{-7}$ | ≈ 0.9 kHz |
 | Clear daytime sky, away from the sun | 0.01 – 0.03 | ≈ 3 – 9 × 10⁷ Hz |
 
 This justifies $R_{ref} = 1$ kHz and a daytime factor $S_{day} = 3\times10^4$
@@ -141,7 +141,7 @@ Implemented in `channel.background_photon_rate`.
 
 ### 6b. Automatic illumination from the solar position
 
-With `weather="auto"` OrbitQ computes the topocentric solar elevation
+With `weather="auto"` Qeplar computes the topocentric solar elevation
 $\theta_\odot$ at every time step with the NOAA / Meeus low-precision
 algorithm (~0.01° accuracy, no ephemeris download) [8], and replaces
 $S_{weather}$ by a sky-brightness factor $S(\theta_\odot)$. $S$ is a
@@ -153,7 +153,7 @@ piecewise log-linear interpolation through the anchors
 
 The slope between −12° and −6° (≈0.33 dex/deg ≈ 0.8 mag/deg) follows the
 ≈1 mag/deg zenith twilight gradient measured by Patat et al. [9]. It is
-slightly shallower because OrbitQ's night reference is itself brighter
+slightly shallower because Qeplar's night reference is itself brighter
 than a pristine dark site. Transmittance uses clear-sky extinction.
 Every result row records `sun_elevation_deg`, so the CLI can warn when
 a fixed night-time profile is used while the sun is above −12°.
@@ -182,7 +182,7 @@ decoy-state / BB84 satellite links [2, 3].
 $\rho \mapsto (1-p)\rho + p\,I/2$, identical to $p_{err}$; two-qubit gates
 use the tensor product of two single-qubit channels. Stim's
 `DEPOLARIZE1(p)` applies $X, Y, Z$ each with probability $p/3$, for which
-full randomisation is $p = 3/4$; OrbitQ therefore emits
+full randomisation is $p = 3/4$; Qeplar therefore emits
 $p_{stim} = \tfrac{3}{4} p_{err}$.
 
 Implemented in `channel.depolarizing_probability`, `qber_estimate`.
@@ -195,7 +195,7 @@ $$SKR = R_{src}\, \eta\, s \left[1 - f\, h_2(QBER) - h_2(QBER)\right],$$
 
 with sifting factor $s = 1/2$, error-correction efficiency $f \approx 1.1$,
 and binary entropy $h_2$. The rate is zero for $QBER \ge 11\%$
-(the Shor–Preskill security threshold). OrbitQ integrates SKR over a
+(the Shor–Preskill security threshold). Qeplar integrates SKR over a
 pass to give total key bits and the fraction of the pass with
 positive key rate (`channel.pass_average_skr`).
 
@@ -208,7 +208,7 @@ variance $\sigma_I^2$:
 $$\ln\eta \sim \mathcal{N}(\mu, s^2),\qquad s^2 = \ln(1+\sigma_I^2),\qquad
 \mu = \ln\bar\eta - s^2/2 .$$
 
-OrbitQ evaluates
+Qeplar evaluates
 
 $$\langle SKR\rangle = \mathbb{E}_\eta\big[SKR(\eta)\big]$$
 
@@ -219,7 +219,7 @@ can produce key even when the mean link cannot [10]. This average
 assumes **each transmittance realisation is processed separately**
 (adaptive or post-selected processing with η monitoring). Processing
 the whole block at once gives back $SKR(\bar\eta)$, because the detected
-signal counts are linear in η. `orbitq benchmark --fading` reports both.
+signal counts are linear in η. `qeplar benchmark --fading` reports both.
 
 ## 9. Pass prediction
 
@@ -236,8 +236,8 @@ Each window carries the highest solar elevation at AOS, TCA and LOS and the
 corresponding sky class (§6b). `is_dark` means the sun stays below −12°
 (nautical night), `is_astronomically_dark` below −18°. Windows cut by the
 start or end of the search interval are flagged `truncated`. The CLI
-`orbitq passes --dark-only` lists only the usable night passes, so you can
-pick the start time for `orbitq simulate`.
+`qeplar passes --dark-only` lists only the usable night passes, so you can
+pick the start time for `qeplar simulate`.
 
 ## 10. Decoy-state BB84 with weak coherent pulses
 
@@ -249,7 +249,7 @@ splitting, and the GLLP rate [12] keeps only the single-photon part:
 $$R = s\,R_{pulse}\,\big\{Q_1[1-h_2(e_1)] - f\,Q_\mu h_2(E_\mu)\big\}.$$
 
 The decoy method [11, 13] estimates $Q_1$ and $e_1$ by sending random
-intensities $\mu$ (signal), $\nu<\mu$ (weak decoy) and vacuum. OrbitQ
+intensities $\mu$ (signal), $\nu<\mu$ (weak decoy) and vacuum. Qeplar
 simulates the expected observables
 
 $$Q_\lambda = Y_0 + 1 - e^{-\eta\lambda},\qquad
@@ -267,18 +267,18 @@ $Y_0 = 1 - e^{-R_{bg}\tau_g}$, with $\tau_g = 1/R_{pulse}$ by default.
 
 **Validation.** With the GYS fibre parameters of [11] ($\eta_{Bob}=4.5\%$,
 $\alpha=0.21$ dB/km, $Y_0=1.7\times10^{-6}$, $e_d=3.3\%$, $f=1.22$,
-$\mu=0.48$, $\nu=0.05$), OrbitQ's maximum distance is 140.6 km. The paper
+$\mu=0.48$, $\nu=0.05$), Qeplar's maximum distance is 140.6 km. The paper
 reports 140.55 km (unit test). A property test checks $Y_1^L \le
 \eta + Y_0 - \eta Y_0$ (the true value) over random $\eta, Y_0$.
 `optimal_decoy_mu` grid-searches $\mu$ for a given link.
 Functions: `decoy_bb84_parameters`, `decoy_bb84_key_rate`; CLI:
-`orbitq benchmark --protocol decoy --mu 0.5 --nu 0.1`.
+`qeplar benchmark --protocol decoy --mu 0.5 --nu 0.1`.
 
 ## 11. Entanglement distribution: BBM92 dual downlink
 
 A satellite source emitting polarisation-entangled pairs at $R_{pair}$
 sends one photon to each of two ground stations A and B, as in Micius
-[3, 14]. BBM92 [15] distils a key from the coincidences. OrbitQ uses the
+[3, 14]. BBM92 [15] distils a key from the coincidences. Qeplar uses the
 standard accidental-coincidence model (simplified from [16]):
 
 $$C = R_{pair}\eta_A\eta_B,\qquad S_X = R_{pair}\eta_X + R_{bg,X},\qquad
@@ -298,7 +298,7 @@ total two-downlink loss of ≈67 dB, as in the 1120 km Micius experiment
 experiment reports a finite-key rate of 0.12 bit/s, which is
 consistent: finite-size effects reduce the rate further. Functions: `bbm92_parameters`,
 `bbm92_key_rate`, `pass_protocol_stats(…, "bbm92", results_b=…)`; CLI:
-`orbitq benchmark --protocol bbm92 -i a.csv --input-b b.csv`.
+`qeplar benchmark --protocol bbm92 -i a.csv --input-b b.csv`.
 
 ## 12. Replaying the pass inside Stim circuits
 
@@ -336,7 +336,7 @@ gives $L_{\rm p} = 0.90$ (0.5 dB).
 irradiance coherence length averages out the scintillation. For a downlink
 the relevant length scale is set by the turbulence height, not by the
 slant range. Using the full $L$ in the horizontal-path formula predicts
-almost no averaging, which is wrong. OrbitQ uses the Yura & McKinley [20]
+almost no averaging, which is wrong. Qeplar uses the Yura & McKinley [20]
 form (Andrews & Phillips [6], ch. 12):
 
 $$
@@ -378,9 +378,9 @@ $S = S_\odot(\theta_\odot) + B_{\rm moon}/B_{\rm dark}$.
 ## 15. Finite-key decoy BB84 (Lim et al. 2014)
 
 The asymptotic rates in §8 and §10 assume infinitely many signals. A real
-pass sends $\sim10^{10}$ pulses and gets $\sim10^6$ detections. OrbitQ
+pass sends $\sim10^{10}$ pulses and gets $\sim10^6$ detections. Qeplar
 implements the one-decoy-plus-vacuum finite-key bound of Lim et al. [18]
-(`orbitq.finite_key`). Alice sends intensities $\mu_1 > \mu_2 > \mu_3$ with
+(`qeplar.finite_key`). Alice sends intensities $\mu_1 > \mu_2 > \mu_3$ with
 probabilities $p_k$. The key comes from the X basis and the Z basis
 estimates the phase error. Hoeffding bounds give
 
@@ -406,7 +406,7 @@ yield $Y_0 = 1 - e^{-R_{\rm bg}\tau_{\rm gate}}$. Short or lossy passes may
 give *no* key even when the asymptotic rate is positive.
 
 *Check.* With the paper's fibre model (η_Bob = 10 %, $p_{dc} = 6\times10^{-7}$,
-4 % afterpulsing, $e_{\rm mis} = 0.5\%$, 0.2 dB/km), OrbitQ's parameter
+4 % afterpulsing, $e_{\rm mis} = 0.5\%$, 0.2 dB/km), Qeplar's parameter
 optimisation gives:
 
 - **Maximum distance:** 125 km for $n_X = 10^4$ (paper: ≈135 km). Our
@@ -418,11 +418,11 @@ optimisation gives:
 
 ## 16. Validation against Micius (Liao et al. 2017)
 
-`orbitq validate micius` reproduces the 19 Dec 2016 decoy-BB84 pass from
+`qeplar validate micius` reproduces the 19 Dec 2016 decoy-BB84 pass from
 Micius to Xinglong [19]. Since v0.4 the orbit is **not fitted**: it comes
 from the last Space-Track element set published before the pass (epoch
 2016-12-19 13:39 UTC, NORAD 41731). The package ships it in
-`orbitq/data/historical_tles.json`, and `scripts/fetch_historical_tles.py`
+`qeplar/data/historical_tles.json`, and `scripts/fetch_historical_tles.py`
 regenerates it [23]. Propagated with SGP4, this element set gives a peak
 elevation of 47.82° and a minimum range of 645.35 km. Extended Data
 Table 2 of [19] lists 47.79° and 645.08 km.
@@ -441,7 +441,7 @@ The published link parameters are used as they are:
 The beam half-angle is set to 7.41 µrad so that the diffraction loss at
 1200 km equals the quoted 22 dB.
 
-| Quantity | Measured [19] | OrbitQ (no fit) | OrbitQ (1-parameter fit) |
+| Quantity | Measured [19] | Qeplar (no fit) | Qeplar (1-parameter fit) |
 |---|---|---|---|
 | Window ≤ 1200 km | 273 s | 272 s | 272 s |
 | Peak elevation / min. range | 47.79° / 645.08 km | 47.82° / 645.35 km | same |
@@ -454,7 +454,7 @@ The beam half-angle is set to 7.41 µrad so that the diffraction loss at
 
 The single fitted parameter is the extinction coefficient
 ($\alpha = 0.1385$ km⁻¹, zenith transmittance 0.49). It lumps aerosol
-loss together with every loss OrbitQ does not model, such as
+loss together with every loss Qeplar does not model, such as
 turbulence-induced coupling loss and residual pointing.
 
 - **Fitted loss.** The lumped loss is 3.6 dB at 645 km and 8.0 dB at
@@ -463,7 +463,7 @@ turbulence-induced coupling loss and residual pointing.
 - **Predictions.** With that one number fixed by the *total*, the *shape*
   is a prediction. The 645 km rate matches within 7 % and the 1200 km
   rate within 28 %, while the clear-night default is optimistic by 2.8×.
-- **QBER.** The QBER is 0.3 points high when OrbitQ's own sky model is
+- **QBER.** The QBER is 0.3 points high when Qeplar's own sky model is
   used. The model includes moonlight: the moon was 64 % illuminated and
   22° up, and the KS91 V-band model is scaled to the NIR.
   `micius_2016_comparison(background="measured")` substitutes the
@@ -474,7 +474,7 @@ turbulence-induced coupling loss and residual pointing.
   key and the asymptotic value is 1.7×.
 - **Secure key from the measured statistics.**
   `micius_measured_key_check()` feeds the *measured* decoy statistics of
-  ED Table 4 into OrbitQ's estimators
+  ED Table 4 into Qeplar's estimators
   (`decoy_key_rate_from_observed`, `lim2014_key_length`). It gives
   Y₁ᴸ = 1.37×10⁻⁴, e₁ᵁ = 0.06 % and a key of 163,000 bits (Lim, half the
   sifted events used for testing) up to 498,000 bits (asymptotic GLLP).
@@ -483,7 +483,7 @@ turbulence-induced coupling loss and residual pointing.
 
 ## 17. Second experiment: SOCRATES/SOTA → NICT Koganei (Takenaka et al. 2017)
 
-`orbitq validate sota` checks the geometry, clock Doppler and link-budget
+`qeplar validate sota` checks the geometry, clock Doppler and link-budget
 conventions against the first quantum-limited downlink from a 50 kg
 microsatellite [24]. The 5.9 kg SOTA terminal flew on SOCRATES (NORAD
 39768). It sent polarisation-modulated 800 nm pulses at 10 MHz (Tx2: H,
@@ -492,7 +492,7 @@ Tx3: −45°) to the 1 m telescope at NICT Koganei, Tokyo, on 5 Aug 2016,
 13 h before the pass. The station is ILRS KGNI (35.7103° N, 139.4881° E,
 123.5 m).
 
-| Quantity | Published [24] | OrbitQ |
+| Quantity | Published [24] | Qeplar |
 |---|---|---|
 | Closest approach | 22:59:41.2 JST | 22:59:41.3 JST (+0.1 s) |
 | Minimum range | 744 km | 744.6 km |
@@ -512,23 +512,23 @@ the authors predicted for the tracked part of the pass.
 
 **Space-loss convention.** Table 1 of [24] uses a uniform cone whose full
 angle equals the FWHM divergence: $L = D^2/(\theta_{\rm FWHM} R)^2$.
-OrbitQ assumes a Gaussian beam. Its far-field on-axis collection
+Qeplar assumes a Gaussian beam. Its far-field on-axis collection
 efficiency for the same FWHM is $2D^2/(w^2R^2)$ with
 $w = \theta_{\rm FWHM}/\sqrt{2\ln 2}$, i.e. $\ln 2\,D^2/(\theta_{\rm FWHM}R)^2$.
-This is 1.59 dB lower. OrbitQ reports both, so that published budgets
+This is 1.59 dB lower. Qeplar reports both, so that published budgets
 can be compared like for like.
 
 **Count rates are not compared.** The paper attributes most of the
 received-signal variation to non-optimal fine alignment and coarse-
 tracking instability. Its quantum bit error rate is below 5 % only within
 a 12 s window. There is no well-defined channel transmittance against
-which to test OrbitQ's atmosphere model.
+which to test Qeplar's atmosphere model.
 
 ## 18. Micius campaign: 23 orbits out of sample
 
 Extended Data Table 2 of [19] lists 23 Micius–Xinglong orbits
 (Sep 2016 – May 2017): date, peak elevation, minimum range, peak and mean
-sifted rate, and QBER. `orbitq validate micius-campaign` runs the
+sifted rate, and QBER. `qeplar validate micius-campaign` runs the
 following procedure for every row:
 
 1. Load the Space-Track element set published before that night.
@@ -536,7 +536,7 @@ following procedure for every row:
 3. Accept a pass if the peak elevation agrees within 2° and the minimum
    range within 5 km.
 4. Predict the sifted-rate profile with the extinction fitted on
-   19 Dec 2016 only and OrbitQ's moon-aware sky model.
+   19 Dec 2016 only and Qeplar's moon-aware sky model.
 
 **Geometry.** 12 of the 23 rows match.
 
@@ -572,7 +572,7 @@ extinction would remove the bias but not the scatter.
 
 The terms in §§2–5 describe how much light reaches the pupil. Turbulence
 also decides how much of that light reaches the detector. The module
-`orbitq.turbulence` covers four effects, and `simulate_pass` exposes the
+`qeplar.turbulence` covers four effects, and `simulate_pass` exposes the
 coupling loss as `receiver_coupling="none" | "field_stop" | "smf"`. The
 default is `"none"`, so earlier results do not change.
 
@@ -652,7 +652,7 @@ example seeing monitors) could remove the scatter.
 
 ## 20. Third experiment: Micius entanglement downlinks (Yin et al. 2017, 2020)
 
-`orbitq validate yin2020` compares OrbitQ with the published attenuation
+`qeplar validate yin2020` compares Qeplar with the published attenuation
 and count data of the Micius entanglement source [3, 14]:
 
 - 810 nm, ~10 µrad divergence, 5.9 M pairs/s.
@@ -704,7 +704,7 @@ offset applied to both links:
 | | start | minimum | end |
 |---|---|---|---|
 | Fig. 2b (digitised, ±1 dB) | 71.0 dB | 57.0 dB (t ≈ 145 s) | 69.5 dB |
-| OrbitQ | 70.1 dB | 61.1 dB (t = 122 s) | 72.9 dB |
+| Qeplar | 70.1 dB | 61.1 dB (t = 122 s) | 72.9 dB |
 
 The start agrees to 1 dB, but the measured trace is deeper. The minimum is
 4 dB lower than the sum of two typical single links, and the swing is
@@ -713,7 +713,7 @@ The start agrees to 1 dB, but the measured trace is deeper. The minimum is
 - that pass had better-than-typical seeing or alignment near culmination;
 - the Nanshan station performed better than Delingha.
 
-OrbitQ does not reproduce this.
+Qeplar does not reproduce this.
 
 **(c) Coincidence rate, Yin et al. 2017 [3].** The paper gives the
 Delingha–Lijiang pass only through its ranges (545–1680 km and
@@ -742,7 +742,7 @@ clear-sky model misses.
 
 An entanglement-based protocol needs no decoy states. Its finite-size
 penalty comes only from estimating the phase error out of a finite sample.
-`orbitq.finite_key` uses the composable bound of Tomamichel, Lim, Gisin &
+`qeplar.finite_key` uses the composable bound of Tomamichel, Lim, Gisin &
 Renner [28], Eq. (2), which holds against coherent attacks:
 
 $$\ell = n\,[1 - h(Q + \mu)] - \mathrm{leak_{EC}}
@@ -766,7 +766,7 @@ Three entry points:
   (ε_sec + ε_cor)-secure. The Micius analyses use this structure.
 - `bbm92_pass_finite_key(results_a, results_b, ...)` integrates the
   coincidences of two simulated passes (§11) into one block. The CLI
-  equivalent is `orbitq benchmark --protocol bbm92 --finite-key`.
+  equivalent is `qeplar benchmark --protocol bbm92 --finite-key`.
 
 **Check against Yin et al. 2020 [14].** The paper reports 6,208 sifted
 events in 3,100 s at QBER 4.5 %, which gave 372 secure bits (0.12 bit/s).
@@ -781,7 +781,7 @@ Its ED Fig. 4 puts the zero-key threshold at ≈6.0 % for that block. Applying
 | 1.16 | 5 | 112 | 4.8 % |
 
 - The published key is reproduced only at the optimistic corner
-  (f_EC → 1, ε = 1e-9). Every other setting gives less. OrbitQ's bound is
+  (f_EC → 1, ε = 1e-9). Every other setting gives less. Qeplar's bound is
   therefore at least as conservative as the published analysis, whose exact
   ε and leakage the paper does not state.
 - Finite size dominates. The asymptotic key for the same data is 2,921 bits,
@@ -791,7 +791,7 @@ Its ED Fig. 4 puts the zero-key threshold at ≈6.0 % for that block. Applying
 - At the published N, no (f, ε) pair reproduces the low-QBER end of ED
   Fig. 4. The figure gives 0.58 bit/s at Q → 0, but the bound gives
   0.9 bit/s. The paper's analysis must contain extra terms it does not
-  describe, so OrbitQ does not fit that curve.
+  describe, so Qeplar does not fit that curve.
 
 **Forward prediction.** The model coincidence rate of the Fig. 2 pass
 (2018 offset, 5.9 M pairs/s) is 2.25 Hz. Over 3,100 s that gives 3,495
@@ -810,7 +810,7 @@ Up to v0.6 the `AUTO` background depended on the solar elevation only
 (§6b). In daylight, though, the sky toward a satellite 20° from the sun is
 an order of magnitude brighter than the sky opposite it, and the horizon
 is brighter than the zenith. `simulate_pass(..., weather=AUTO, sky_model=...)`
-now offers two direction-dependent models (`orbitq.skyradiance`):
+now offers two direction-dependent models (`qeplar.skyradiance`):
 
 **CIE standard general sky** (`sky_model="cie"`). CIE S 011/E:2003 [29, 30]
 gives the radiance relative to the zenith as
@@ -819,7 +819,7 @@ $$\frac{L(Z,\chi)}{L_z}=\frac{f(\chi)\,\varphi(Z)}{f(Z_\odot)\,\varphi(0)},\quad
 \varphi(Z)=1+a\,e^{b/\cos Z},\quad f(\chi)=1+c\,[e^{d\chi}-e^{d\pi/2}]+e\cos^2\chi ,$$
 
 where *Z* is the view zenith angle, *Z*☉ the solar zenith angle and χ the
-angle between the line of sight and the sun. OrbitQ ships the clear-sky
+angle between the line of sight and the sun. Qeplar ships the clear-sky
 types 12–15. Type 12 (default) is *a, b, c, d, e* = −1, −0.32, 10, −3, 0.45.
 The absolute level stays the elevation curve of §6b, read as the zenith
 value. The angular factor fades out over civil twilight (0° → −6°), so
@@ -859,7 +859,7 @@ Checks (tests in `tests/test_skyradiance.py`):
 
 Below about −6° single scattering falls off faster than the observed
 twilight sky, which is dominated by multiple scattering from the sunlit
-horizon [35, 36]. OrbitQ therefore uses the larger of the RT value and the
+horizon [35, 36]. Qeplar therefore uses the larger of the RT value and the
 empirical twilight curve of §6b below the horizon (`twilight_floor=True`).
 This floor fades out linearly between 0° and +5° solar elevation, so the
 background is continuous at sunrise and sunset. Moonlight (§14) is added
@@ -891,7 +891,7 @@ scale the same way: dead time leaves the QBER unchanged and lowers the
 rate. Afterpulses (probability *p_ap* per registered click) are
 uncorrelated with the partner station, so they multiply the singles by
 1 + *p_ap* and raise the accidentals and the QBER. The same arguments go
-to `bbm92_key_rate`, `bbm92_pass_finite_key` and `orbitq benchmark
+to `bbm92_key_rate`, `bbm92_pass_finite_key` and `qeplar benchmark
 --protocol bbm92 --dead-time NS --paralyzable --afterpulse P`.
 
 Example: η_A = η_B = 10⁻², a 0.5 ns coincidence window and 1 kHz background.
@@ -911,7 +911,7 @@ a 50 ns detector is 89 % live at 10⁷ Hz of background and 44 % at 10⁸ Hz.
 
 ## 24. Constellation and multi-station campaign planning (v0.7)
 
-`orbitq.constellation` plans a campaign for many satellites, many stations
+`qeplar.constellation` plans a campaign for many satellites, many stations
 and many days.
 
 1. **Contacts.** Each satellite is propagated once on a 30 s grid with a
@@ -926,7 +926,7 @@ and many days.
    **weighted interval scheduling**. Dynamic programming solves it exactly in
    O(*n* log *n*) [40], and the tests check it against brute force. With
    `satellite_exclusive=True` (one optical terminal per satellite) the
-   problem couples stations, so it is NP-hard in general. OrbitQ then uses
+   problem couples stations, so it is NP-hard in general. Qeplar then uses
    the greedy highest-key-first rule.
 3. **Accumulation.** It reports key per UTC day per station or satellite,
    totals, and the cumulative key.
@@ -936,7 +936,7 @@ constellations [39] as synthetic TLEs with valid checksums.
 `sun_synchronous_inclination_deg(h)` gives the J2 sun-synchronous
 inclination (97.40° at 500 km) [41].
 
-Example (`orbitq plan --walker 6/3/1@500 --stations
+Example (`qeplar plan --walker 6/3/1@500 --stations
 matera,graz,xinglong,bhubaneswar --days 3`, from 2025-03-10 12:00 UTC):
 the 6 satellites have 78 dark contacts at ≥ 20°, of which 60 are
 scheduled, for 5.4×10⁸ bits of asymptotic decoy key. Allowing several
@@ -970,8 +970,8 @@ suite runs in 13 s with 545 tests, against 33 s with 477 tests in v0.6.
 
 ## 26. Cloud climatology and cloud-aware planning (v0.8)
 
-Every link model in OrbitQ assumes a cloud-free line of sight. Real campaigns
-are limited first by clouds. `orbitq.clouds` ships 10 years (2014–2023) of
+Every link model in Qeplar assumes a cloud-free line of sight. Real campaigns
+are limited first by clouds. `qeplar.clouds` ships 10 years (2014–2023) of
 hourly ERA5 total cloud cover [42] for all 14 built-in stations, obtained
 from the Open-Meteo archive API [43] (`scripts/fetch_cloud_climatology.py`).
 The data are reduced to two statistics per station and month:
@@ -1050,7 +1050,7 @@ $V = (4F - 1)/3$. The statistical error from $N$ coincidences, split evenly over
 the four setting pairs, is $\sigma_S = 4\sqrt{(1 - E^2)/N}$ with
 $E = S/(2\sqrt{2})$. `chsh_pass` evaluates this over a dual-downlink pass.
 
-Validation (`orbitq validate bell`; [3], [14]): from the published fidelity
+Validation (`qeplar validate bell`; [3], [14]): from the published fidelity
 0.869, $S = 2.334$ against the measured 2.37 ± 0.09. From the published
 QBER of 4.5 %, $S = 2.574$ against 2.56 ± 0.07. A forward model of the
 2017 Delingha–Lijiang pass (two-link loss from §20, 5.9 M pairs/s, 2.5 ns,
@@ -1172,7 +1172,7 @@ PLOB.
 
 Example (ISS over Matera in daylight, 1550 nm, spectral extinction, SMF
 coupling, 100 MBaud, $V_A = 4$, $\xi = 0.01$): 1.9×10⁶ bits, positive in 91 %
-of steps, against a PLOB bound of 1.0×10⁷ bits (`orbitq benchmark --protocol cv`).
+of steps, against a PLOB bound of 1.0×10⁷ bits (`qeplar benchmark --protocol cv`).
 
 ## 34. Data interfaces (v0.8)
 

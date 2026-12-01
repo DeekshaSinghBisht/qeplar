@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from sgp4.api import Satrec
 
-from orbitq import (
+from qeplar import (
     WeatherProfile,
     compute_pass_geometry,
     find_passes,
@@ -19,8 +19,8 @@ from orbitq import (
     sun_elevation_deg,
     sun_position_jd,
 )
-from orbitq.solar import sun_azimuth_deg
-from orbitq.turbulence import encircled_energy, encircled_energy_array, fried_parameter_site
+from qeplar.solar import sun_azimuth_deg
+from qeplar.turbulence import encircled_energy, encircled_energy_array, fried_parameter_site
 
 ISS = (
     "1 25544U 98067A   24001.50000000  .00016717  00000-0  10270-3 0  9000",

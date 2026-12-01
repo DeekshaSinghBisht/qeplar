@@ -1,10 +1,10 @@
-# OrbitQ
+# Qeplar
 
 **Space-quantum channel simulation: from TLE orbital data to quantum noise models.**
 
 ![coverage](badges/coverage.svg)
 
-OrbitQ links astrodynamics and quantum information theory. You give it a
+Qeplar links astrodynamics and quantum information theory. You give it a
 satellite Two-Line Element (TLE) set, a ground station and the weather. It
 returns a time-dependent quantum channel: transmittance $\eta(t)$, background
 photon rate and an equivalent depolarizing error. You can export these as a CSV
@@ -41,10 +41,10 @@ Items in bold are new in v0.8.
 
 ## Validated against real experiments
 
-OrbitQ is checked against published measurements using the satellites'
+Qeplar is checked against published measurements using the satellites'
 historical Space-Track orbits. Details are on the [Validation](validation.md) page.
 
-| Experiment | Quantity | Measured | OrbitQ |
+| Experiment | Quantity | Measured | Qeplar |
 |---|---|---|---|
 | Micius → Xinglong (Liao 2017) | QBER | 1.1 % | 1.41 % |
 | Micius entanglement (Yin 2017) | CHSH $S$ | 2.37 ± 0.09 | 2.33 |
@@ -56,7 +56,7 @@ historical Space-Track orbits. Details are on the [Validation](validation.md) pa
 
 * [Getting started](getting-started.md): installation and your first pass in five lines.
 * [Tutorial](tutorial.md): from one pass to a cloud-aware constellation plan.
-* [Scenario files](scenarios.md): reproducible runs with `orbitq run file.toml`.
+* [Scenario files](scenarios.md): reproducible runs with `qeplar run file.toml`.
 * [Command line](cli.md): every command.
 * [Physics and references](physics.md): every equation, with citations.
 * <a href="api/">API reference</a>: generated with pdoc, one page per module.

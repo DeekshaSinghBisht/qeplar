@@ -1,6 +1,6 @@
 # Intra-plane inter-satellite QKD link between neighbours of a 12-satellite
 # Walker plane (550 km, 53°, 30° spacing, about 3570 km apart) with 20 cm apertures.
-# The TLEs were generated with  orbitq.walker_from_spec("12/1/0@550:53", 2025-03-10T12:00Z).
+# The TLEs were generated with  qeplar.walker_from_spec("12/1/0@550:53", 2025-03-10T12:00Z).
 [scenario]
 kind = "isl"
 name = "Walker 12/1/0 neighbour ISL"

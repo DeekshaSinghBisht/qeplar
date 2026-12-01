@@ -1,13 +1,13 @@
 # Tutorial: from one pass to a cloud-aware constellation
 
 This walk-through uses the Python API. Every number shown was produced by the
-code on this page with OrbitQ 0.8.0. The [notebooks](#notebooks) cover each
+code on this page with Qeplar 0.8.1. The [notebooks](#notebooks) cover each
 topic in more depth.
 
 ```python
 from datetime import datetime, timezone
 import numpy as np
-import orbitq as oq
+import qeplar as oq
 
 tle = ("1 25544U 98067A   24001.50000000  .00016717  00000-0  10270-3 0  9000",
        "2 25544  51.6400 208.9163 0006703  69.9862  25.2906 15.49560532    10")
@@ -128,7 +128,7 @@ oq.export_stim_schedule(results, path="schedule.stim")           # one DEPOLARIZ
 
 ## Notebooks
 
-The notebooks live in [`docs/examples/`](https://github.com/orbitq/orbitq/tree/main/docs/examples)
+The notebooks live in [`docs/examples/`](https://github.com/DeekshaSinghBisht/qeplar/tree/main/docs/examples)
 and run in CI:
 
 1. `01_simulating_a_leo_pass`: the link budget across one pass.

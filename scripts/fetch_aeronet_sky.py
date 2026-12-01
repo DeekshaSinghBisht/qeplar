@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Rebuild ``src/orbitq/data/aeronet_gsfc_2019-06-11.json`` from the AERONET V3 web service.
+"""Rebuild ``src/qeplar/data/aeronet_gsfc_2019-06-11.json`` from the AERONET V3 web service.
 
 Usage::
 
@@ -36,7 +36,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "https://aeronet.gsfc.nasa.gov/cgi-bin/"
-UA = {"User-Agent": "Mozilla/5.0 (OrbitQ data script)"}
+UA = {"User-Agent": "Mozilla/5.0 (Qeplar data script)"}
 N_AZ = 77  # almucantar azimuths in the V3 raw-sky product
 # Near-infrared/red channels only: 440/500/380 nm are dominated by Rayleigh scattering and
 # 1640 nm by water vapour, neither of which is relevant to the 780–1550 nm QKD bands.
@@ -122,7 +122,7 @@ def main() -> None:
     ap.add_argument("-o", "--output", type=Path)
     a = ap.parse_args()
     day = datetime.fromisoformat(a.date).replace(tzinfo=timezone.utc)
-    out = a.output or ROOT / "src" / "orbitq" / "data" / f"aeronet_{a.site.lower()}_{a.date}.json"
+    out = a.output or ROOT / "src" / "qeplar" / "data" / f"aeronet_{a.site.lower()}_{a.date}.json"
     d = fetch(a.site, day)
     out.write_text(json.dumps(d, separators=(",", ":")) + "\n", encoding="utf-8")
     print(f"{len(d['scans'])} almucantar scans → {out}")

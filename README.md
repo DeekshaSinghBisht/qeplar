@@ -1,33 +1,33 @@
-# OrbitQ
+# Qeplar
 
 **Space-quantum channel simulation — from TLE orbital data to quantum noise models.**
 
-[![CI](https://github.com/orbitq/orbitq/actions/workflows/ci.yml/badge.svg)](https://github.com/orbitq/orbitq/actions/workflows/ci.yml)
+[![CI](https://github.com/DeekshaSinghBisht/qeplar/actions/workflows/ci.yml/badge.svg)](https://github.com/DeekshaSinghBisht/qeplar/actions/workflows/ci.yml)
 ![coverage](docs/badges/coverage.svg)
-[![docs](https://img.shields.io/badge/docs-mkdocs-blue)](https://orbitq.github.io/orbitq/)
+[![docs](https://img.shields.io/badge/docs-mkdocs-blue)](https://deekshasinghbisht.github.io/qeplar/)
 ![python](https://img.shields.io/badge/python-3.10%E2%80%933.13-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
-OrbitQ bridges astrodynamics and quantum information theory. Give it a satellite
+Qeplar bridges astrodynamics and quantum information theory. Give it a satellite
 Two-Line Element (TLE) set and a ground station, and it returns a rigorous,
 time-dependent quantum channel model: transmittance $\eta(t)$, background photon
 rate, and equivalent depolarizing error — ready to drop into Qiskit Aer or Stim
 simulations of satellite QKD / entanglement-distribution protocols.
 
-## Why OrbitQ?
+## Why Qeplar?
 
 Researchers designing space-QKD networks need to map orbital mechanics
 (satellite position, elevation, slant range) to quantum channel parameters
 (photon transmittance, atmospheric turbulence, background noise). Today every
-team writes custom, fragile scripts for this. OrbitQ is the standard,
+team writes custom, fragile scripts for this. Qeplar is the standard,
 tested, pip-installable tool for the job.
 
 ## Installation
 
 ```bash
-pip install orbitq
+pip install qeplar
 # with Qiskit / Stim support:
-pip install "orbitq[qiskit,stim]"
+pip install "qeplar[qiskit,stim]"
 # development:
 pip install -e ".[dev]"
 ```
@@ -50,58 +50,58 @@ Requires Python 3.10+.
 
 | Feature | API / CLI |
 |---|---|
-| ERA5 cloud climatology (2014–2023) for every built-in station; cloud-weighted or Markov-sampled campaigns | `cloud_climatology`, `plan_campaign(cloud_model=...)`, `orbitq plan --clouds expected` |
+| ERA5 cloud climatology (2014–2023) for every built-in station; cloud-weighted or Markov-sampled campaigns | `cloud_climatology`, `plan_campaign(cloud_model=...)`, `qeplar plan --clouds expected` |
 | Exact MILP scheduler (interval-graph clique formulation, SciPy HiGHS) | `schedule_contacts(method="exact")`, `--schedule exact` |
 | Trusted-relay (XOR) keys between stations, Micius-style | `trusted_relay_key`, `CampaignPlan.relay_key`, `--relay graz,xinglong` |
-| CHSH Bell tests: $S = 2.33$ / $2.57$ vs measured $2.37 \pm 0.09$ / $2.56 \pm 0.07$ | `chsh_pass`, `orbitq validate bell` |
-| Monte Carlo uncertainty bands and sensitivity ranks | `monte_carlo_key`, `orbitq simulate --monte-carlo 200` |
-| Daytime sky checked against AERONET (median ratio 0.93–0.99, 675–1020 nm) and a surface-albedo term | `aeronet_sky_comparison`, `orbitq validate aeronet` |
-| Uplinks (turbulence-broadened beam): 52.4 / 41.0 dB vs measured 52 / 41 dB (Ren et al. 2017) | `simulate_uplink_arrays`, `orbitq uplink`, `orbitq validate uplink` |
-| Inter-satellite links with Earth-blockage geometry | `simulate_isl`, `orbitq isl` |
+| CHSH Bell tests: $S = 2.33$ / $2.57$ vs measured $2.37 \pm 0.09$ / $2.56 \pm 0.07$ | `chsh_pass`, `qeplar validate bell` |
+| Monte Carlo uncertainty bands and sensitivity ranks | `monte_carlo_key`, `qeplar simulate --monte-carlo 200` |
+| Daytime sky checked against AERONET (median ratio 0.93–0.99, 675–1020 nm) and a surface-albedo term | `aeronet_sky_comparison`, `qeplar validate aeronet` |
+| Uplinks (turbulence-broadened beam): 52.4 / 41.0 dB vs measured 52 / 41 dB (Ren et al. 2017) | `simulate_uplink_arrays`, `qeplar uplink`, `qeplar validate uplink` |
+| Inter-satellite links with Earth-blockage geometry | `simulate_isl`, `qeplar isl` |
 | 1550 nm: spectral extinction, InGaAs/SNSPD detector presets | `spectral_extinction=True`, `--spectral`, `detector_preset` |
-| CV-QKD (GG02, homodyne/heterodyne, fading excess noise, PLOB bound) | `cv_pass_key`, `orbitq benchmark --protocol cv` |
+| CV-QKD (GG02, homodyne/heterodyne, fading excess noise, PLOB bound) | `cv_pass_key`, `qeplar benchmark --protocol cv` |
 | NumPy arrays and pandas DataFrames | `simulate_pass_arrays` → `PassArrays.to_dataframe()` |
-| Reproducible TOML/YAML/JSON scenarios | `orbitq run examples/scenarios/campaign.yaml` |
+| Reproducible TOML/YAML/JSON scenarios | `qeplar run examples/scenarios/campaign.yaml` |
 | Coverage badge, CI benchmarks (fail at > 3× slow-down), MkDocs site | `benchmarks/`, `mkdocs.yml` |
 
 ## Quickstart (CLI)
 
 ```bash
 # 0. Find passes (AOS / TCA / LOS) and which of them are dark
-orbitq passes --tle iss.tle --station canberra --start 2024-01-01T00:00:00Z --days 3 --dark-only
+qeplar passes --tle iss.tle --station canberra --start 2024-01-01T00:00:00Z --days 3 --dark-only
 
 # 1. Simulate a 10-minute pass of the ISS over Matera
 #    (examples/iss.tle; this start time catches an 89°-elevation overhead pass)
-orbitq simulate --tle iss.tle --station matera --duration 600 \
+qeplar simulate --tle iss.tle --station matera --duration 600 \
     --start 2024-01-01T15:07:00Z --output pass_data.csv
 
 # 2. Export the pass as a Qiskit NoiseModel
-orbitq export --input pass_data.csv --format qiskit --output noise_model.json
+qeplar export --input pass_data.csv --format qiskit --output noise_model.json
 
 # 3. Estimate the BB84 secret-key rate (only steps within 500 km slant range)
-orbitq benchmark --protocol bb84 --input pass_data.csv --distance 500
+qeplar benchmark --protocol bb84 --input pass_data.csv --distance 500
 
 # Stim schedule instead of Qiskit
-orbitq export --input pass_data.csv --format stim --output schedule.stim
+qeplar export --input pass_data.csv --format stim --output schedule.stim
 
 # 4. Compare against the measured Micius satellite QKD pass (Liao et al. 2017)
-orbitq validate micius
+qeplar validate micius
 
 # 5. Plan a 3-day campaign: 6-satellite Walker constellation × 4 stations
-orbitq plan --walker 6/3/1@500 --stations matera,graz,xinglong,bhubaneswar \
+qeplar plan --walker 6/3/1@500 --stations matera,graz,xinglong,bhubaneswar \
     --days 3 --start 2025-03-10T12:00:00Z --output campaign.csv
 
 # 6. The same, with ERA5 clouds, the exact scheduler and a trusted relay (v0.8)
-orbitq plan --walker 6/3/1@500 --stations matera,graz,xinglong,bhubaneswar \
+qeplar plan --walker 6/3/1@500 --stations matera,graz,xinglong,bhubaneswar \
     --days 3 --start 2025-07-01T12:00:00Z --clouds expected --schedule exact --relay graz,xinglong
 
 # 7. Reproducible scenario files (TOML / YAML / JSON)
-orbitq run examples/scenarios/cv_1550_daylight.toml
+qeplar run examples/scenarios/cv_1550_daylight.toml
 ```
 
 ### Constellations and campaign planning (v0.7)
 
-`orbitq plan` takes a multi-satellite TLE file (`--tle catalog.tle`, 2- or 3-line
+`qeplar plan` takes a multi-satellite TLE file (`--tle catalog.tle`, 2- or 3-line
 format) or a synthetic Walker-delta constellation (`--walker T/P/F@ALT[:INC]`,
 sun-synchronous if the inclination is omitted). It finds every dark pass over every
 station, simulates each one, and computes its key (`--protocol decoy | bb84 |
@@ -122,14 +122,14 @@ scheduling). See `docs/physics.md` §24.
 
 ```bash
 # Ideal single-photon BB84 (upper bound; default)
-orbitq benchmark -i pass_data.csv --protocol bb84
+qeplar benchmark -i pass_data.csv --protocol bb84
 # Weak-coherent-pulse decoy BB84 (Ma et al. 2005), as flown on Micius
-orbitq benchmark -i pass_data.csv --protocol decoy --mu 0.5 --nu 0.1 --intrinsic-error 0.01
+qeplar benchmark -i pass_data.csv --protocol decoy --mu 0.5 --nu 0.1 --intrinsic-error 0.01
 # Finite-key decoy BB84 for the whole pass as one block (Lim et al. 2014)
-orbitq benchmark -i pass_data.csv --protocol decoy --mu 0.5 --nu 0.1 --finite-key --eps-sec 1e-9 --gate-window 1e-9
+qeplar benchmark -i pass_data.csv --protocol decoy --mu 0.5 --nu 0.1 --finite-key --eps-sec 1e-9 --gate-window 1e-9
 # Entanglement-based BBM92: satellite pair source feeding two stations at once
-orbitq simulate --tle iss.tle --station graz --duration 600 --start 2024-01-01T15:07:00Z -o graz.csv
-orbitq benchmark -i pass_data.csv --input-b graz.csv --protocol bbm92
+qeplar simulate --tle iss.tle --station graz --duration 600 --start 2024-01-01T15:07:00Z -o graz.csv
+qeplar benchmark -i pass_data.csv --input-b graz.csv --protocol bbm92
 ```
 
 On the Matera overhead pass with `clear_night` (a what-if; see below), the
@@ -146,7 +146,7 @@ use `--min-elevation 10` for a typical operational mask or `-90` to keep everyth
 ### Day, night and the real sun
 
 `--weather` takes `clear_night` (default), `clear_day`, `clear_twilight`, `cloudy`,
-`hazy` or **`auto`**. With `auto`, OrbitQ computes the true solar elevation at each
+`hazy` or **`auto`**. With `auto`, Qeplar computes the true solar elevation at each
 step and scales the sky background from dark night through twilight to full
 daylight. Every CSV row includes `sun_elevation_deg`. If you pick a night-time
 profile while the sun is actually above −12°, `simulate` prints a warning.
@@ -171,7 +171,7 @@ toward the sun in daylight. See `docs/physics.md` §22.
 
 ### Detector dead time and saturation (v0.7)
 
-`orbitq benchmark --protocol bbm92 --dead-time 50 [--paralyzable] [--afterpulse 0.01]`
+`qeplar benchmark --protocol bbm92 --dead-time 50 [--paralyzable] [--afterpulse 0.01]`
 (and the matching Python arguments) models each station's 4-detector receiver. Dead
 time limits the registered rate (non-paralyzable) or blinds the detectors
 (paralyzable). Afterpulses add to the accidentals. With 10 µs InGaAs detectors
@@ -180,7 +180,7 @@ the best pair rate falls from 2.4 × 10⁸ to 3 × 10⁷ Hz and the peak key fal
 
 ### Turbulence fading
 
-`orbitq benchmark --fading` also reports the BB84 key rate averaged over
+`qeplar benchmark --fading` also reports the BB84 key rate averaged over
 log-normal scintillation (downlink Rytov variance from the HV profile, reduced by
 aperture averaging over the telescope: the CSV `scintillation_index` is the
 power scintillation index $A\sigma_I^2$ unless `aperture_averaging=False`). That
@@ -201,13 +201,13 @@ Sample outputs (generated by the commands above) live in `examples/`.
 `time_utc, elevation_deg, azimuth_deg, slant_range_km, doppler_khz, transmittance_eta, background_rate_hz, depolarizing_prob, fried_parameter_m, scintillation_index, geometric_transmittance, atmospheric_transmittance`
 
 Built-in stations: `matera, tsinghua, vienna, graz, delhi, bhubaneswar, canberra, hawaii, xinglong`
-(run `orbitq stations` to list them).
+(run `qeplar stations` to list them).
 
 ## Quickstart (Python)
 
 ```python
-from orbitq import GroundStation, simulate_pass, write_pass_csv
-from orbitq.propagation import load_tle_file
+from qeplar import GroundStation, simulate_pass, write_pass_csv
+from qeplar.propagation import load_tle_file
 
 line1, line2 = load_tle_file("iss.tle")
 station = GroundStation(name="Matera", latitude_deg=40.65, longitude_deg=16.70)
@@ -226,7 +226,7 @@ Pass prediction and protocol comparison:
 
 ```python
 from datetime import datetime, timezone
-from orbitq import find_passes, pass_protocol_stats
+from qeplar import find_passes, pass_protocol_stats
 
 for p in find_passes((line1, line2), station, datetime(2024, 1, 1, tzinfo=timezone.utc), duration_s=86400):
     print(p.tca_utc, f"{p.max_elevation_deg:.1f}°", p.illumination, "dark" if p.is_dark else "")
@@ -237,7 +237,7 @@ pass_protocol_stats(results, "decoy", mu=0.5, nu=0.1)["total_key_bits"]
 Campaign planning for a constellation:
 
 ```python
-from orbitq import plan_campaign, get_builtin_station, sun_synchronous_inclination_deg, walker_constellation
+from qeplar import plan_campaign, get_builtin_station, sun_synchronous_inclination_deg, walker_constellation
 
 start = datetime(2025, 3, 10, 12, tzinfo=timezone.utc)
 sats = walker_constellation(6, 3, 1, sun_synchronous_inclination_deg(500), 500, start)
@@ -249,7 +249,7 @@ print(plan.total_key_bits, plan.key_by_station, plan.daily())
 Export to Qiskit / Stim:
 
 ```python
-from orbitq import export_qiskit_noise_model, export_stim_schedule
+from qeplar import export_qiskit_noise_model, export_stim_schedule
 
 export_qiskit_noise_model(results, path="noise_model.json")
 export_stim_schedule(results, path="schedule.stim")
@@ -261,7 +261,7 @@ link's $p_{err}$ that round:
 
 ```python
 import stim
-from orbitq import inject_stim_schedule
+from qeplar import inject_stim_schedule
 
 memory = stim.Circuit.generated("repetition_code:memory", distance=5, rounds=len(results))
 noisy = inject_stim_schedule(memory, results, qubits=[0, 2, 4, 6, 8],
@@ -301,7 +301,7 @@ Full derivations and citations: [`docs/physics.md`](docs/physics.md).
   the tensor product of two 1-qubit channels. Works with `qiskit_aer` (and the
   legacy `qiskit.providers.aer` path).
 * **Stim:** `DEPOLARIZE1(0.75 * p_err) q` + `TICK` per time step. Stim's
-  `p = 3/4` is full randomisation, so this matches OrbitQ's `p_err` exactly.
+  `p = 3/4` is full randomisation, so this matches Qeplar's `p_err` exactly.
   The output parses with `stim.Circuit(...)`. `inject_stim_schedule` inserts
   the schedule into existing circuits. With a constant schedule its
   detector error model is identical to Stim's `before_round_data_depolarization`
@@ -316,23 +316,23 @@ Full derivations and citations: [`docs/physics.md`](docs/physics.md).
 * `docs/examples/05_real_orbit_validation_sota_and_micius_campaign.ipynb`: SOCRATES/SOTA clock Doppler, the 23-orbit Micius campaign, and the measured decoy statistics
 * `docs/examples/06_constellations_sky_radiance_and_detectors.ipynb`: campaign planning with a Walker constellation, sun-angle sky models, and BBM92 detector saturation
 * `docs/examples/07_clouds_uncertainty_cv_and_links.ipynb`: ERA5 clouds, exact scheduling and relay keys, Monte Carlo bands, CHSH, CV-QKD at 1550 nm, uplinks and inter-satellite links
-* `examples/scenarios/`: five ready-to-run scenario files (`orbitq run ...`)
+* `examples/scenarios/`: five ready-to-run scenario files (`qeplar run ...`)
 * `examples/demo.py`: a script that runs every step from TLE to the exports
 
 ## Validation against real experiments (historical Space-Track orbits)
 
 Since v0.4 every validation run uses the **real orbit**: the last Space-Track element
-set published before the event. The element sets ship in `orbitq/data/historical_tles.json`
+set published before the event. The element sets ship in `qeplar/data/historical_tles.json`
 and are rebuilt by `scripts/fetch_historical_tles.py`. No orbit is fitted.
 
 ```bash
-orbitq validate micius           # Micius → Xinglong, 19 Dec 2016 (Liao et al., Nature 2017)
-orbitq validate micius-campaign  # all 23 orbits of Liao et al. Extended Data Table 2
-orbitq validate sota             # SOCRATES/SOTA → NICT Koganei, 5 Aug 2016 (Takenaka et al., Nat. Photon. 2017)
-orbitq validate yin2020          # Micius entanglement downlinks (Yin et al., Science 2017 & Nature 2020)
-orbitq validate bell             # CHSH S of Yin et al. 2017 / 2020 (v0.8)
-orbitq validate uplink           # Ngari → Micius uplink loss (Ren et al., Nature 2017) (v0.8)
-orbitq validate aeronet          # daytime sky radiance vs AERONET almucantars (v0.8)
+qeplar validate micius           # Micius → Xinglong, 19 Dec 2016 (Liao et al., Nature 2017)
+qeplar validate micius-campaign  # all 23 orbits of Liao et al. Extended Data Table 2
+qeplar validate sota             # SOCRATES/SOTA → NICT Koganei, 5 Aug 2016 (Takenaka et al., Nat. Photon. 2017)
+qeplar validate yin2020          # Micius entanglement downlinks (Yin et al., Science 2017 & Nature 2020)
+qeplar validate bell             # CHSH S of Yin et al. 2017 / 2020 (v0.8)
+qeplar validate uplink           # Ngari → Micius uplink loss (Ren et al., Nature 2017) (v0.8)
+qeplar validate aeronet          # daytime sky radiance vs AERONET almucantars (v0.8)
 ```
 
 **v0.8 forward checks (nothing fitted).** CHSH: $S$ = 2.334 vs 2.37 ± 0.09 (2017) and 2.574 vs
@@ -344,7 +344,7 @@ See [`docs/validation.md`](docs/validation.md).
 **Micius, 19 Dec 2016.** The link parameters are taken as published. One fitted parameter
 (the extinction, which lumps unmodelled losses) is matched to the measured detection total:
 
-| Quantity | Measured | OrbitQ, no fit | OrbitQ, 1-parameter fit |
+| Quantity | Measured | Qeplar, no fit | Qeplar, 1-parameter fit |
 |---|---|---|---|
 | Peak elevation / min. range | 47.79° / 645.08 km | 47.82° / 645.35 km | same |
 | Detections (273 s) | 3.55 M | 9.79 M | 3.55 M *(fitted)* |
@@ -353,13 +353,13 @@ See [`docs/validation.md`](docs/validation.md).
 | QBER | 1.1 % | 0.74 % | 1.41 % |
 | Secure key (ε = 10⁻⁹) | 300,939 bits | 694 k | 153 k (Lim finite-key) / 507 k (asymptotic) |
 
-Feeding the *measured* decoy statistics (Extended Data Table 4) into OrbitQ's estimators
+Feeding the *measured* decoy statistics (Extended Data Table 4) into Qeplar's estimators
 gives 163 k (finite-key) to 498 k (asymptotic) bits, which brackets the published 300,939.
 
 **SOCRATES/SOTA, 5 Aug 2016.** This is a second satellite, a second ground station
 and a second team:
 
-| Quantity | Published | OrbitQ |
+| Quantity | Published | Qeplar |
 |---|---|---|
 | Closest approach | 22:59:41.2 JST | +0.1 s |
 | Minimum range | 744 km | 744.6 km |
@@ -378,7 +378,7 @@ and a second team:
 different stations (Delingha 3153 m, Nanshan, Lijiang) and different data. One constant per
 hardware generation (the system loss) is fitted. Everything else is predicted:
 
-| Check | Published | OrbitQ |
+| Check | Published | Qeplar |
 |---|---|---|
 | Delingha attenuation 600→1200 km, 2016 / 2018 (ED Fig. 3) | +5.58 / +6.21 dB | +5.86 / +5.81 dB (rms 0.25 / 0.18 dB) |
 | 2016→2018 upgrade | 2.75 dB | geometry change −0.05 dB, so all hardware ✓ |
@@ -391,12 +391,12 @@ hardware generation (the system loss) is fitted. Everything else is predicted:
 
 The range dependence holds to a few tenths of a dB. Absolute rates come out ~2 dB optimistic,
 the same sign and size as the Micius QKD campaign. The Fig. 2 minimum is 4 dB deeper than
-OrbitQ predicts.
+Qeplar predicts.
 
-**Finite-key BBM92 (v0.6).** `orbitq.finite_key` implements the composable bound of
+**Finite-key BBM92 (v0.6).** `qeplar.finite_key` implements the composable bound of
 Tomamichel et al. (Nat. Commun. 2012), in two forms: single key basis, or both bases with
 cross-sampled phase error (`bbm92_symmetric_finite_key`). The CLI has
-`orbitq benchmark --protocol bbm92 --input-b B.csv --finite-key`. On Yin et al.'s published data
+`qeplar benchmark --protocol bbm92 --input-b B.csv --finite-key`. On Yin et al.'s published data
 it reproduces the 372-bit key only at the optimistic corner, and gives less everywhere else, so it
 is never more optimistic than the paper. A forward prediction from the Fig. 2 pass gives ×0.56 of
 the published sifted count. That is too few events for a key, which shows how strongly the
@@ -404,7 +404,7 @@ finite-key regime amplifies a 2.5 dB modelling uncertainty.
 
 **Turbulence coupling (v0.5).** `simulate_pass(receiver_coupling="field_stop" | "smf")`
 adds focal-plane coupling loss from the Kolmogorov OTF (elevation-dependent, site-referenced
-r0). `orbitq.turbulence` also provides tilt and beam wander. Re-running the Micius campaign
+r0). `qeplar.turbulence` also provides tilt and beam wander. Re-running the Micius campaign
 with a 20 µrad field stop and a refitted extinction changes the median ratio from 1.75 to 1.74
 and the scatter from ×1.44 to ×1.43. The gap is therefore **not** missing elevation physics. The
 calibration night (19 Dec) was simply the best of the 12 nights relative to the model.
@@ -413,10 +413,10 @@ Details are in [`docs/physics.md` §16–21](docs/physics.md).
 
 ## Validation & software paper
 
-`paper/orbitq.pdf` is a 5-page software paper (IEEE conference format) describing
+`paper/qeplar.pdf` is a 5-page software paper (IEEE conference format) describing
 the models, validation and case studies. Every figure and number in it is
 regenerated by `python paper/make_figures.py` (needs the `[all]` extra), and
-the LaTeX source compiles with `tectonic paper/orbitq.tex`.
+the LaTeX source compiles with `tectonic paper/qeplar.tex`.
 
 | Check | Result |
 |---|---|
@@ -476,7 +476,7 @@ the LaTeX source compiles with `tectonic paper/orbitq.tex`.
 ## Project layout
 
 ```text
-src/orbitq/
+src/qeplar/
 ├── cli.py          # Typer CLI (simulate / passes / plan / run / uplink / isl / export / benchmark / validate / stations)
 ├── models.py       # Pydantic models (Station, Config, PassResult)
 ├── propagation.py  # SGP4 orbital math + pass geometry
@@ -505,7 +505,7 @@ benchmarks/run_benchmarks.py       # Performance suite; CI fails on a > 3× regr
 examples/scenarios/                # Ready-to-run scenario files
 tests/              # 642 unit, property, validation & integration tests, 93 % branch coverage (Python 3.10–3.13)
 docs/               # MkDocs user guide, physics.md (60 references), notebooks
-paper/              # IEEE-style software paper (orbitq.tex/pdf) + JOSS-style paper.md
+paper/              # IEEE-style software paper (qeplar.tex/pdf) + JOSS-style paper.md
 ```
 
 ## Testing
@@ -524,7 +524,7 @@ orbital elements, not fitted orbits.
 
 ## Citation
 
-If you use OrbitQ in your research, please cite the repository / release DOI
+If you use Qeplar in your research, please cite the repository / release DOI
 and the physics references in `docs/physics.md` (Vallone et al. 2015;
 Villoresi et al. 2008; Shor & Preskill 2000).
 

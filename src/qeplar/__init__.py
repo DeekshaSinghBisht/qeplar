@@ -1,6 +1,6 @@
-"""OrbitQ: a satellite quantum-channel simulator.
+"""Qeplar: a satellite quantum-channel simulator.
 
-OrbitQ connects astrodynamics (TLE/SGP4 orbital propagation) with quantum
+Qeplar connects astrodynamics (TLE/SGP4 orbital propagation) with quantum
 information theory. It turns transmittance, background noise and depolarizing
 error models into inputs for satellite QKD and entanglement-distribution
 network design.
@@ -9,7 +9,7 @@ Quickstart
 ----------
 ```python
 from datetime import datetime, timezone
-from orbitq import find_passes, get_builtin_station, simulate_pass, pass_protocol_stats
+from qeplar import find_passes, get_builtin_station, simulate_pass, pass_protocol_stats
 
 tle = ("1 25544U 98067A   24001.50000000  .00016717  00000-0  10270-3 0  9000",
        "2 25544  51.6400 208.9163 0006703  69.9862  25.2906 15.49560532    10")
@@ -23,25 +23,25 @@ Module map
 ----------
 | Module | Contents |
 |---|---|
-| `orbitq.propagation` | SGP4 propagation, pass geometry, `simulate_pass` |
-| `orbitq.passes` | visibility windows (`find_passes`) |
-| `orbitq.constellation` | multi-satellite × multi-station campaign planning, scheduling, Walker constellations |
-| `orbitq.atmosphere` | Beer–Lambert, Hufnagel–Valley C_n², Fried parameter, scintillation, link budget |
-| `orbitq.turbulence` | receiver-side coupling (field stop, single-mode fibre), beam wander |
-| `orbitq.solar` | sun and moon positions, sky background |
-| `orbitq.skyradiance` | sun-angle-dependent sky radiance: CIE standard skies, single-scattering radiative transfer |
-| `orbitq.channel` | η → QBER/depolarization; BB84, decoy BB84 and BBM92 key rates |
-| `orbitq.finite_key` | composable finite-key bounds: decoy BB84 (Lim 2014), BBM92 (Tomamichel 2012) |
-| `orbitq.exporters` | CSV, Qiskit Aer `NoiseModel`, Stim schedules and circuit injection |
-| `orbitq.presets` | published experiments (Micius 2017, SOTA, Yin 2017/2020) driven by real TLEs |
-| `orbitq.models` | Pydantic input/output models |
-| `orbitq.cli` | the `orbitq` command-line tool |
+| `qeplar.propagation` | SGP4 propagation, pass geometry, `simulate_pass` |
+| `qeplar.passes` | visibility windows (`find_passes`) |
+| `qeplar.constellation` | multi-satellite × multi-station campaign planning, scheduling, Walker constellations |
+| `qeplar.atmosphere` | Beer–Lambert, Hufnagel–Valley C_n², Fried parameter, scintillation, link budget |
+| `qeplar.turbulence` | receiver-side coupling (field stop, single-mode fibre), beam wander |
+| `qeplar.solar` | sun and moon positions, sky background |
+| `qeplar.skyradiance` | sun-angle-dependent sky radiance: CIE standard skies, single-scattering radiative transfer |
+| `qeplar.channel` | η → QBER/depolarization; BB84, decoy BB84 and BBM92 key rates |
+| `qeplar.finite_key` | composable finite-key bounds: decoy BB84 (Lim 2014), BBM92 (Tomamichel 2012) |
+| `qeplar.exporters` | CSV, Qiskit Aer `NoiseModel`, Stim schedules and circuit injection |
+| `qeplar.presets` | published experiments (Micius 2017, SOTA, Yin 2017/2020) driven by real TLEs |
+| `qeplar.models` | Pydantic input/output models |
+| `qeplar.cli` | the `qeplar` command-line tool |
 
 The physics, its approximations and the references are in `docs/physics.md`.
-Everything listed in `__all__` is importable directly from `orbitq`.
+Everything listed in `__all__` is importable directly from `qeplar`.
 """
 
-from orbitq.atmosphere import (
+from qeplar.atmosphere import (
     airmass,
     aperture_averaging_factor,
     beer_lambert_transmittance,
@@ -56,7 +56,7 @@ from orbitq.atmosphere import (
     total_transmittance,
     turbulence_scale_height,
 )
-from orbitq.channel import (
+from qeplar.channel import (
     DETECTOR_PRESETS,
     background_photon_rate,
     background_yield_per_pulse,
@@ -82,13 +82,13 @@ from orbitq.channel import (
     qber_estimate,
     qber_from_chsh,
 )
-from orbitq.clouds import (
+from qeplar.clouds import (
     CloudClimatology,
     available_cloud_stations,
     cloud_climatology,
     fetch_cloud_climatology,
 )
-from orbitq.constellation import (
+from qeplar.constellation import (
     CampaignPlan,
     Contact,
     Satellite,
@@ -106,7 +106,7 @@ from orbitq.constellation import (
     walker_from_spec,
     write_contacts_csv,
 )
-from orbitq.cvqkd import (
+from qeplar.cvqkd import (
     cv_key_rate,
     cv_pass_key,
     fading_excess_noise,
@@ -115,7 +115,7 @@ from orbitq.cvqkd import (
     optimal_modulation,
     plob_bound,
 )
-from orbitq.exporters import (
+from qeplar.exporters import (
     build_qiskit_noise_model,
     export_qiskit_noise_model,
     export_stim_schedule,
@@ -125,7 +125,7 @@ from orbitq.exporters import (
     stim_schedule_text,
     write_pass_csv,
 )
-from orbitq.finite_key import (
+from qeplar.finite_key import (
     BBM92FiniteKeyResult,
     FiniteKeyResult,
     bbm92_finite_key_length,
@@ -136,7 +136,7 @@ from orbitq.finite_key import (
     lim2014_key_length,
     pass_finite_key,
 )
-from orbitq.links import (
+from qeplar.links import (
     MICIUS_UPLINK,
     diffraction_limited_divergence_urad,
     isl_geometry,
@@ -146,7 +146,7 @@ from orbitq.links import (
     simulate_uplink_arrays,
     uplink_transmittance,
 )
-from orbitq.models import (
+from qeplar.models import (
     GroundStation,
     PassResult,
     SimulationConfig,
@@ -154,8 +154,8 @@ from orbitq.models import (
     get_builtin_station,
     list_builtin_stations,
 )
-from orbitq.passes import PassWindow, find_passes
-from orbitq.presets import (
+from qeplar.passes import PassWindow, find_passes
+from qeplar.presets import (
     MICIUS_2016,
     MICIUS_2016_FITTED_EXTINCTION,
     MICIUS_2016_MEASURED,
@@ -174,7 +174,7 @@ from orbitq.presets import (
     sota_2016_comparison,
     yin_chsh_check,
 )
-from orbitq.propagation import (
+from qeplar.propagation import (
     PassArrays,
     clock_doppler,
     compute_pass_geometry,
@@ -184,8 +184,8 @@ from orbitq.propagation import (
     simulate_pass,
     simulate_pass_arrays,
 )
-from orbitq.scenario import load_scenario, run_scenario
-from orbitq.skyradiance import (
+from qeplar.scenario import load_scenario, run_scenario
+from qeplar.skyradiance import (
     SkyAtmosphere,
     cie_relative_radiance,
     cie_sky_background_scale,
@@ -194,7 +194,7 @@ from orbitq.skyradiance import (
     solar_spectral_irradiance,
     vegetation_albedo,
 )
-from orbitq.solar import (
+from qeplar.solar import (
     illumination_class,
     moon_position,
     moon_position_jd,
@@ -204,14 +204,14 @@ from orbitq.solar import (
     sun_elevation_deg,
     sun_position_jd,
 )
-from orbitq.uncertainty import (
+from qeplar.uncertainty import (
     KeyUncertainty,
     UncertaintySpec,
     monte_carlo_key,
     pass_key_from_arrays,
 )
 
-__version__ = "0.8.0"
+__version__ = "0.8.1"
 __all__ = [
     "DETECTOR_PRESETS",
     "MICIUS_2016",

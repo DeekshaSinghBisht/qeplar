@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 
 import numpy as np
 
-from orbitq.models import BACKGROUND_SCALE, WeatherProfile
+from qeplar.models import BACKGROUND_SCALE, WeatherProfile
 
 #: Sun elevation boundaries (deg) for illumination classes.
 CIVIL_TWILIGHT_DEG: float = -6.0

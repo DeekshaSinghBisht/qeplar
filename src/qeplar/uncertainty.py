@@ -30,8 +30,8 @@ from typing import Any
 
 import numpy as np
 
-from orbitq.models import EXTINCTION_PER_KM, GroundStation, WeatherProfile
-from orbitq.propagation import PassArrays, simulate_pass_arrays
+from qeplar.models import EXTINCTION_PER_KM, GroundStation, WeatherProfile
+from qeplar.propagation import PassArrays, simulate_pass_arrays
 
 
 @dataclass(frozen=True)
@@ -102,18 +102,18 @@ def _rank(x: np.ndarray) -> np.ndarray:
 
 def pass_key_from_arrays(arrays: PassArrays, protocol: str = "decoy", source_rate_hz: float = 1.0e8,
                          **protocol_kwargs: Any) -> float:
-    """Pass-integrated key (bits) from :class:`~orbitq.propagation.PassArrays`.
+    """Pass-integrated key (bits) from :class:`~qeplar.propagation.PassArrays`.
 
     ``protocol`` is ``bb84``, ``decoy`` or ``decoy_finite``.
     """
     if len(arrays) == 0:
         return 0.0
     if protocol == "decoy_finite":
-        from orbitq.finite_key import pass_finite_key
+        from qeplar.finite_key import pass_finite_key
 
         return float(pass_finite_key(arrays.to_results(), pulse_rate_hz=source_rate_hz,
                                      **protocol_kwargs).key_length_bits)
-    from orbitq.channel import bb84_secret_key_rate, decoy_bb84_key_rate
+    from qeplar.channel import bb84_secret_key_rate, decoy_bb84_key_rate
 
     eta, bg = arrays.transmittance_eta, arrays.background_rate_hz
     if protocol == "bb84":
@@ -139,7 +139,7 @@ def monte_carlo_key(
 ) -> KeyUncertainty:
     """Sample the uncertain inputs, re-simulate the pass and return the spread of the key.
 
-    ``simulate_kwargs`` go to :func:`~orbitq.propagation.simulate_pass_arrays`
+    ``simulate_kwargs`` go to :func:`~qeplar.propagation.simulate_pass_arrays`
     (``duration_s``, ``step_s``, ``start_time_utc``, ``weather`` and so on). Their
     ``extinction_per_km``, ``cn2_ground`` and ``pointing_jitter_urad`` are the
     nominal values that the samples scatter around.

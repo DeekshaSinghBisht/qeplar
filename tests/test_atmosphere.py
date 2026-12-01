@@ -6,7 +6,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from orbitq.atmosphere import (
+from qeplar.atmosphere import (
     ATMOSPHERE_SCALE_HEIGHT_KM,
     airmass,
     beer_lambert_transmittance,
@@ -172,7 +172,7 @@ def test_property_airmass_ge_one(elev):
 
 class TestDownlinkScintillation:
     def test_zenith_weak_turbulence(self):
-        from orbitq.atmosphere import rytov_variance_downlink
+        from qeplar.atmosphere import rytov_variance_downlink
 
         # HV-5/7 downlink at 810 nm, zenith: weak regime (σ_R² ~ 0.1)
         assert 0.03 < rytov_variance_downlink(90.0) < 0.3
@@ -181,7 +181,7 @@ class TestDownlinkScintillation:
         assert scintillation_index(400.0, 60.0) == pytest.approx(scintillation_index(2000.0, 60.0))
 
     def test_weak_limit_equals_rytov(self):
-        from orbitq.atmosphere import rytov_variance_downlink
+        from qeplar.atmosphere import rytov_variance_downlink
 
         s_r2 = rytov_variance_downlink(90.0, wavelength_nm=1550.0)
         assert scintillation_index(1000.0, 90.0, 1550.0) == pytest.approx(s_r2, rel=0.05)
@@ -191,7 +191,7 @@ class TestDownlinkScintillation:
         assert 0.8 < scintillation_index(1500.0, 5.0) < 2.0
 
     def test_longer_wavelength_weaker(self):
-        from orbitq.atmosphere import rytov_variance_downlink
+        from qeplar.atmosphere import rytov_variance_downlink
 
         ratio = rytov_variance_downlink(45.0, 810.0) / rytov_variance_downlink(45.0, 1550.0)
         assert ratio == pytest.approx((1550.0 / 810.0) ** (7.0 / 6.0), rel=1e-6)

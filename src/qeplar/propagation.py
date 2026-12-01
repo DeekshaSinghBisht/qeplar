@@ -25,28 +25,32 @@ from typing import Any
 import numpy as np
 from sgp4.api import Satrec, jday
 
-from orbitq.atmosphere import (
+from qeplar.atmosphere import (
     aperture_averaging_factor,
     beer_lambert_transmittance,
     geometric_transmittance,
     scintillation_index,
     total_transmittance,
 )
-from orbitq.channel import background_photon_rate, depolarizing_probability
-from orbitq.models import (
+from qeplar.channel import background_photon_rate, depolarizing_probability
+from qeplar.models import (
     GroundStation,
     PassResult,
     SimulationConfig,
     WeatherProfile,
 )
-from orbitq.skyradiance import SkyAtmosphere, cie_sky_background_scale, rt_sky_background_scale
-from orbitq.solar import (
+from qeplar.skyradiance import SkyAtmosphere, cie_sky_background_scale, rt_sky_background_scale
+from qeplar.solar import (
     moon_position_jd,
     moonlight_sky_ratio,
     sky_background_scale,
     sun_position_jd,
 )
-from orbitq.turbulence import encircled_energy_array, fried_parameter_site, smf_coupling_efficiency
+from qeplar.turbulence import (
+    encircled_energy_array,
+    fried_parameter_site,
+    smf_coupling_efficiency,
+)
 
 #: Earth rotation rate (rad/s), IERS conventional value.
 _OMEGA_EARTH_RAD_S = 7.292115e-5
@@ -328,7 +332,7 @@ _PASS_FIELDS = (
 
 @dataclass
 class PassArrays:
-    """Column-oriented pass results: one NumPy array per :class:`~orbitq.models.PassResult` field.
+    """Column-oriented pass results: one NumPy array per :class:`~qeplar.models.PassResult` field.
 
     ``offset_s`` holds seconds from ``start_time_utc``. ``len()`` is the number of steps.
     """
@@ -359,7 +363,7 @@ class PassArrays:
 
     @classmethod
     def from_results(cls, results: list[PassResult]) -> PassArrays:
-        """Build from a list of :class:`~orbitq.models.PassResult` (for example a loaded CSV)."""
+        """Build from a list of :class:`~qeplar.models.PassResult` (for example a loaded CSV)."""
         if not results:
             return cls.empty(datetime.now(timezone.utc))
         t0 = results[0].time_utc
@@ -386,7 +390,7 @@ class PassArrays:
         return out
 
     def to_dataframe(self) -> Any:
-        """A ``pandas.DataFrame`` (needs ``pip install orbitq[analysis]``); ``time_utc`` is tz-aware."""
+        """A ``pandas.DataFrame`` (needs ``pip install qeplar[analysis]``); ``time_utc`` is tz-aware."""
         import pandas as pd
 
         df = pd.DataFrame(self.to_dict())
@@ -394,7 +398,7 @@ class PassArrays:
         return df
 
     def to_results(self) -> list[PassResult]:
-        """Convert to a list of validated :class:`~orbitq.models.PassResult` rows."""
+        """Convert to a list of validated :class:`~qeplar.models.PassResult` rows."""
         cols = [getattr(self, f) for f in _PASS_FIELDS]
         out = []
         for k, off in enumerate(self.offset_s):
@@ -437,14 +441,14 @@ def simulate_pass_arrays(
 ) -> PassArrays:
     """Vectorised core of :func:`simulate_pass`: same parameters, results as NumPy arrays.
 
-    Returns a :class:`PassArrays` (one array per :class:`~orbitq.models.PassResult`
+    Returns a :class:`PassArrays` (one array per :class:`~qeplar.models.PassResult`
     column). It skips building one Pydantic object per step, which is about
     10× faster for long passes and Monte Carlo loops. Convert with
     :meth:`PassArrays.to_results` or :meth:`PassArrays.to_dataframe`.
 
     ``spectral_extinction=True`` scales the weather-preset extinction (defined
     at 810 nm) to ``wavelength_nm`` with
-    :func:`orbitq.atmosphere.extinction_at_wavelength`. This is recommended for
+    :func:`qeplar.atmosphere.extinction_at_wavelength`. This is recommended for
     1550 nm, where the clear-sky optical depth is about 2.5× smaller. It is off by
     default so that published validations reproduce exactly.
     """
@@ -495,11 +499,11 @@ def simulate_pass_arrays(
         raise ValueError("receiver_coupling must be 'none', 'field_stop' or 'smf'")
 
     if extinction_per_km is None:
-        from orbitq.models import EXTINCTION_PER_KM
+        from qeplar.models import EXTINCTION_PER_KM
 
         extinction_per_km = EXTINCTION_PER_KM[weather]
         if spectral_extinction:
-            from orbitq.atmosphere import extinction_at_wavelength
+            from qeplar.atmosphere import extinction_at_wavelength
 
             extinction_per_km = float(extinction_at_wavelength(extinction_per_km, wavelength_nm))
 
@@ -563,7 +567,7 @@ def simulate_pass_arrays(
             bg_scale = bg_scale + np.asarray(moonlight_sky_ratio(
                 m["elevation_deg"], m["azimuth_deg"], m["phase_angle_deg"], elev, az,
                 wavelength_nm=wavelength_nm))
-        from orbitq.models import BACKGROUND_SCALE
+        from qeplar.models import BACKGROUND_SCALE
 
         if sky_model == "uniform":
             bg_scale = np.minimum(bg_scale, float(BACKGROUND_SCALE[WeatherProfile.CLEAR_DAY]))
@@ -632,7 +636,7 @@ def simulate_pass(
 ) -> list[PassResult]:
     """Simulate a satellite pass and return per-step quantum channel results.
 
-    Parameters mirror :class:`~orbitq.models.SimulationConfig`. If
+    Parameters mirror :class:`~qeplar.models.SimulationConfig`. If
     ``config`` is given it takes precedence and the other keyword
     arguments are ignored (except ``tle_lines``/``station`` overrides
     are still taken from ``config`` when present).
@@ -657,7 +661,7 @@ def simulate_pass(
       ``include_moon``, scattered moonlight toward the satellite
       (Krisciunas & Schaefer 1991).
     * ``receiver_coupling`` adds turbulence-dependent loss *after* the
-      pupil (:mod:`orbitq.turbulence`):
+      pupil (:mod:`qeplar.turbulence`):
 
       - ``"none"`` (default) applies no such loss;
       - ``"field_stop"`` is the encircled energy of the short-exposure
@@ -669,10 +673,10 @@ def simulate_pass(
       the receiver's fine-pointing loop. The factor is stored in
       ``coupling_efficiency`` and multiplied into η.
     * ``fried_parameter_m`` uses the Hufnagel–Valley profile referenced
-      to the station altitude (:func:`orbitq.turbulence.fried_parameter_site`).
+      to the station altitude (:func:`qeplar.turbulence.fried_parameter_site`).
       ``cn2_ground`` and ``wind_rms_ms`` set the profile (HV-5/7 by default).
     * ``sky_model`` (``AUTO`` weather only) selects the scattered-sunlight
-      background toward the satellite (:mod:`orbitq.skyradiance`):
+      background toward the satellite (:mod:`qeplar.skyradiance`):
 
       - ``"uniform"`` (default): solar elevation only, capped at the
         ``CLEAR_DAY`` level (the v0.6 behaviour);

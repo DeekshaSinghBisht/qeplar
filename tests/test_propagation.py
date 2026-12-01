@@ -7,8 +7,8 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from sgp4.api import Satrec
 
-from orbitq.models import GroundStation
-from orbitq.propagation import (
+from qeplar.models import GroundStation
+from qeplar.propagation import (
     compute_pass_geometry,
     load_tle_file,
     parse_tle,
@@ -135,7 +135,7 @@ class TestSimulatePass:
         assert len(results) == 3
 
     def test_config_object(self, iss_tle, matera_station):
-        from orbitq.models import SimulationConfig
+        from qeplar.models import SimulationConfig
 
         cfg = SimulationConfig(
             station=matera_station, tle_line1=iss_tle[0], tle_line2=iss_tle[1],
@@ -146,7 +146,7 @@ class TestSimulatePass:
         assert len(results) == 3
 
     def test_config_default_mask_filters(self, iss_tle, matera_station):
-        from orbitq.models import SimulationConfig
+        from qeplar.models import SimulationConfig
 
         cfg = SimulationConfig(
             station=matera_station, tle_line1=iss_tle[0], tle_line2=iss_tle[1],
@@ -157,7 +157,7 @@ class TestSimulatePass:
         assert all(r.elevation_deg >= cfg.min_elevation_deg for r in results)
 
     def test_day_vs_night_background(self, iss_tle, matera_station):
-        from orbitq.models import WeatherProfile
+        from qeplar.models import WeatherProfile
 
         night = simulate_pass(
             tle_lines=iss_tle, station=matera_station, duration_s=60, step_s=60,

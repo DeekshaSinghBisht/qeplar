@@ -1,4 +1,4 @@
-"""Pydantic data models for OrbitQ.
+"""Pydantic data models for Qeplar.
 
 All public inputs are validated through these models so that
 research scripts fail fast with clear error messages instead of
@@ -23,7 +23,7 @@ class WeatherProfile(str, Enum):
     CLOUDY = "cloudy"
     HAZY = "hazy"
     #: Clear sky with illumination computed from the true solar
-    #: elevation at each time step (see :mod:`orbitq.solar`).
+    #: elevation at each time step (see :mod:`qeplar.solar`).
     AUTO = "auto"
 
 
@@ -51,7 +51,7 @@ BACKGROUND_SCALE: dict[WeatherProfile, float] = {
     WeatherProfile.CLEAR_TWILIGHT: 100.0,
     WeatherProfile.CLOUDY: 10.0,
     WeatherProfile.HAZY: 5.0,
-    # AUTO: replaced per step by orbitq.solar.sky_background_scale(sun_elev)
+    # AUTO: replaced per step by qeplar.solar.sky_background_scale(sun_elev)
     WeatherProfile.AUTO: 1.0,
 }
 

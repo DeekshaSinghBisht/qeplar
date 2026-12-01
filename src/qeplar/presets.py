@@ -35,7 +35,7 @@ from typing import Any
 
 import numpy as np
 
-from orbitq.models import GroundStation, get_builtin_station
+from qeplar.models import GroundStation, get_builtin_station
 
 __all__ = [
     "MICIUS_2016",
@@ -74,7 +74,7 @@ __all__ = [
 
 @lru_cache(maxsize=1)
 def _tle_db() -> dict[str, Any]:
-    text = resources.files("orbitq").joinpath("data/historical_tles.json").read_text()
+    text = resources.files("qeplar").joinpath("data/historical_tles.json").read_text()
     return dict(json.loads(text))
 
 
@@ -170,7 +170,7 @@ MICIUS_CAMPAIGN: list[dict[str, Any]] = [
 
 #: Zenith-referenced extinction (per km, exponential layer H = 6 km) fitted to
 #: the measured detection total of the 19 Dec 2016 pass (real TLE, model sky). It lumps aerosol
-#: extinction with every loss OrbitQ does not model (turbulence-induced
+#: extinction with every loss Qeplar does not model (turbulence-induced
 #: coupling loss, residual pointing). Zenith transmittance at 848.6 nm: ≈0.49.
 MICIUS_2016_FITTED_EXTINCTION: float = 0.1385
 
@@ -214,8 +214,8 @@ def _micius_link(tle: tuple[str, str], start: datetime, duration_s: float, step_
                  extinction_per_km: float | None, background: str,
                  receiver_coupling: str = "none",
                  field_of_view_urad: float | None = None) -> list[dict[str, Any]]:
-    from orbitq.models import WeatherProfile
-    from orbitq.propagation import simulate_pass
+    from qeplar.models import WeatherProfile
+    from qeplar.propagation import simulate_pass
 
     cfg = MICIUS_2016
     mean_photons = sum(k * pk for k, pk in zip(cfg["mu"], cfg["p"]))
@@ -266,7 +266,7 @@ def micius_2016_comparison(
         Optical error ``e_d``. The default ``1/281`` follows from the
         reported 280:1 polarisation contrast.
     background:
-        ``"model"`` (default) uses OrbitQ's own sky model: night sky plus
+        ``"model"`` (default) uses Qeplar's own sky model: night sky plus
         Krisciunas–Schaefer moonlight, with dark counts. ``"measured"``
         replaces it with the background yield reported in Extended Data
         Table 4 (Y0 = 5.89×10⁻⁷ per sifted pulse), which isolates the
@@ -281,9 +281,9 @@ def micius_2016_comparison(
         ε_sec = 10⁻⁹), ``asymptotic_key_bits`` (GLLP, vacuum + weak decoy),
         ``geometric_loss_1200km_db``.
     """
-    from orbitq.atmosphere import geometric_transmittance
-    from orbitq.channel import _h2, decoy_bb84_parameters
-    from orbitq.finite_key import decoy_expected_counts, lim2014_key_length
+    from qeplar.atmosphere import geometric_transmittance
+    from qeplar.channel import _h2, decoy_bb84_parameters
+    from qeplar.finite_key import decoy_expected_counts, lim2014_key_length
 
     cfg = MICIUS_2016
     mu, p = cfg["mu"], cfg["p"]
@@ -329,15 +329,15 @@ def micius_2016_comparison(
 
 
 def micius_measured_key_check() -> dict[str, float]:
-    """Re-analyse the *measured* 19 Dec 2016 decoy statistics with OrbitQ's estimators.
+    """Re-analyse the *measured* 19 Dec 2016 decoy statistics with Qeplar's estimators.
 
     Feeds Extended Data Table 4 (sifted gains, error rates, Y0) into the GLLP
     vacuum + weak-decoy bound and into the Lim et al. (2014) finite-key bound,
     independent of any channel model. The published key (300,939 bits)
     should lie between the finite-key and asymptotic values.
     """
-    from orbitq.channel import decoy_key_rate_from_observed
-    from orbitq.finite_key import lim2014_key_length
+    from qeplar.channel import decoy_key_rate_from_observed
+    from qeplar.finite_key import lim2014_key_length
 
     m, cfg = MICIUS_2016_MEASURED, MICIUS_2016
     n = m["duration_s"] * cfg["pulse_rate_hz"]
@@ -370,7 +370,7 @@ def micius_campaign_comparison(
     See :func:`_micius_campaign` for the method. Results are cached per
     argument set (the run takes about 10 s), and copies are returned.
     ``receiver_coupling``/``field_of_view_urad`` are forwarded to
-    :func:`orbitq.propagation.simulate_pass`. If you change them, refit the
+    :func:`qeplar.propagation.simulate_pass`. If you change them, refit the
     extinction (see :func:`micius_fit_extinction`) so that 19 Dec 2016 stays
     calibrated.
     """
@@ -383,7 +383,7 @@ def micius_fit_extinction(receiver_coupling: str = "none",
     """Fit the zenith extinction so the 19 Dec 2016 pass gives the measured detections.
 
     Bisection on the expected number of detections within the 1200 km window,
-    using OrbitQ's own background model. With the default receiver settings
+    using Qeplar's own background model. With the default receiver settings
     this reproduces :data:`MICIUS_2016_FITTED_EXTINCTION` to within 0.001 km⁻¹.
     """
     rep = MICIUS_2016["pulse_rate_hz"]
@@ -457,7 +457,7 @@ def _micius_campaign(
     counts as *geometry-matched* if peak elevation agrees within 2° and
     minimum range within 5 km. For matched rows the peak and mean sifted
     rates are then predicted *out of sample*: the extinction is fitted on
-    19 Dec 2016 only, and the background comes from OrbitQ's moon-aware sky
+    19 Dec 2016 only, and the background comes from Qeplar's moon-aware sky
     model.
 
     Returns one dict per table row with the measured values plus
@@ -466,7 +466,7 @@ def _micius_campaign(
     ``model_mean_sifted_kbps``. The mean is over the time the satellite is
     above 10° elevation, which only approximates Liao's averaging window.
     """
-    from orbitq.passes import find_passes
+    from qeplar.passes import find_passes
 
     st = micius_2016_station()
     rep = MICIUS_2016["pulse_rate_hz"]
@@ -522,18 +522,18 @@ def campaign_summary(rows: list[dict[str, Any]]) -> dict[str, float]:
 
 
 def sota_2016_comparison() -> dict[str, float]:
-    """Compare the SOCRATES/SOTA campaign of 5 Aug 2016 with OrbitQ.
+    """Compare the SOCRATES/SOTA campaign of 5 Aug 2016 with Qeplar.
 
     Uses the Space-Track element set of 2016-08-05 00:53 UTC and the NICT
     Koganei station (ILRS KGNI). Returned keys (model values unless noted):
 
-    * ``tca_offset_s``: OrbitQ closest approach minus the published 22:59:41.2 JST
+    * ``tca_offset_s``: Qeplar closest approach minus the published 22:59:41.2 JST
     * ``min_range_km``, ``range_at_225900_km``, ``elevation_at_225900_deg``
     * ``clock_doppler_hz``, ``clock_drift_hz_s``: Doppler shift and drift of
       the 10 MHz SOTA clock at 22:59:00.5 JST (measured: +96.5 Hz, −2.25 Hz/s)
     * ``coupling_loss_tophat_db_Tx2/Tx3``: the paper's convention (uniform
       cone of full angle = FWHM), for a like-for-like check of Table 1
-    * ``coupling_loss_gaussian_db_Tx2/Tx3``: OrbitQ's Gaussian-beam value,
+    * ``coupling_loss_gaussian_db_Tx2/Tx3``: Qeplar's Gaussian-beam value,
       lower by ``10 log10(ln 2) = −1.59 dB`` for the same FWHM
 
     Count rates are *not* compared. The paper attributes most of the
@@ -542,9 +542,9 @@ def sota_2016_comparison() -> dict[str, float]:
     """
     from sgp4.api import Satrec
 
-    from orbitq.atmosphere import geometric_transmittance
-    from orbitq.passes import find_passes
-    from orbitq.propagation import clock_doppler, compute_pass_geometry
+    from qeplar.atmosphere import geometric_transmittance
+    from qeplar.passes import find_passes
+    from qeplar.propagation import clock_doppler, compute_pass_geometry
 
     tle = historical_tle("socrates_2016-08-05")
     st = get_builtin_station("koganei")
@@ -636,8 +636,8 @@ def _yin_link(tle: tuple[str, str], station: str, start: datetime, duration_s: f
     pointing-free geometry, atmosphere and (optionally) receiver coupling.
     Hardware losses enter later as one constant offset.
     """
-    from orbitq.models import WeatherProfile
-    from orbitq.propagation import simulate_pass
+    from qeplar.models import WeatherProfile
+    from qeplar.propagation import simulate_pass
 
     cfg = YIN_ENTANGLEMENT
     res = simulate_pass(
@@ -660,7 +660,7 @@ def yin2020_delingha_passes() -> dict[str, list[dict[str, Any]]]:
     highest elevation after 15:00 UTC is selected. The minimum ranges agree
     with the first data point of each night in Extended Data Fig. 1.
     """
-    from orbitq.passes import find_passes
+    from qeplar.passes import find_passes
 
     st = get_builtin_station("delingha")
     out: dict[str, list[dict[str, Any]]] = {}
@@ -704,7 +704,7 @@ def yin2020_single_link_comparison(
     The **only** fitted quantity is one constant per epoch, ``offset_db``:
     the mean difference between measured and modelled attenuation. It
     stands for transmitter optics, receiver optics and detector efficiency,
-    none of which OrbitQ models for this link. The extinction is the
+    none of which Qeplar models for this link. The extinction is the
     clear-night default (0.02 km⁻¹) unless ``extinction_per_km`` is given.
 
     Returns, per epoch: ``model_db`` (offset applied), ``measured_db``,
@@ -860,10 +860,10 @@ def yin2020_finite_key_check(
     f_ec_values: tuple[float, ...] = (1.0, 1.05, 1.1, 1.16),
     eps_values: tuple[float, ...] = (1e-10, 1e-9),
 ) -> dict[str, Any]:
-    """Compare OrbitQ's BBM92 finite-key bound with Yin et al. (2020).
+    """Compare Qeplar's BBM92 finite-key bound with Yin et al. (2020).
 
     *Analysis check.* The published 6,208 sifted events at 4.5 % QBER go
-    through :func:`orbitq.finite_key.bbm92_symmetric_finite_key` for each
+    through :func:`qeplar.finite_key.bbm92_symmetric_finite_key` for each
     error-correction efficiency ``f_ec`` and total ``ε`` (ε_sec = ε_cor).
     This gives the secure bits and the zero-key QBER threshold at that block
     size (paper: 372 bits, ≈6.0 %). The single-key-basis TLGR variant is
@@ -871,9 +871,9 @@ def yin2020_finite_key_check(
 
     *Forward prediction.* The model coincidence rate of the Fig. 2 pass
     (2018 hardware offset, 5.9 M pairs/s), integrated over 3,100 s, gives
-    OrbitQ's own sifted count and the key it implies.
+    Qeplar's own sifted count and the key it implies.
     """
-    from orbitq.finite_key import _h2, bbm92_finite_key_length, bbm92_symmetric_finite_key
+    from qeplar.finite_key import _h2, bbm92_finite_key_length, bbm92_symmetric_finite_key
 
     pub = YIN_2020_FINITE_KEY
     n, q = pub["n_sifted"], pub["qber"]
@@ -933,7 +933,7 @@ def yin_chsh_check(offset_db: float | None = None) -> dict[str, Any]:
     1. **Consistency.** The published state fidelity (2017, through the
        Werner visibility ``V = (4F − 1)/3``) or QBER (2020, ``V = 1 − 2Q``)
        predicts the published CHSH value ``S = 2√2 V``
-       (:func:`orbitq.channel.chsh_from_qber`). For 2017 the statistical error
+       (:func:`qeplar.channel.chsh_from_qber`). For 2017 the statistical error
        expected from 1167 trials and the limit set by the on-board source
        fidelity (0.907) are also reported.
     2. **Forward model of the 2017 pass.** Using the same real-TLE geometry
@@ -946,7 +946,7 @@ def yin_chsh_check(offset_db: float | None = None) -> dict[str, Any]:
        The fully forward prediction ``chsh_forward`` takes ``e_d`` from the
        on-board source fidelity (0.907 → 6.2 %) and adds the accidentals.
     """
-    from orbitq.channel import chsh_from_qber, chsh_statistical_error, qber_from_chsh
+    from qeplar.channel import chsh_from_qber, chsh_statistical_error, qber_from_chsh
 
     v17, v20 = YIN_CHSH["2017"], YIN_CHSH["2020"]
     q17 = (1.0 - werner_visibility_from_fidelity(v17["fidelity"])) / 2.0
@@ -996,7 +996,7 @@ def yin_chsh_check(offset_db: float | None = None) -> dict[str, Any]:
 
 
 def _aeronet_data() -> dict[str, Any]:
-    text = resources.files("orbitq").joinpath("data/aeronet_gsfc_2019-06-11.json").read_text()
+    text = resources.files("qeplar").joinpath("data/aeronet_gsfc_2019-06-11.json").read_text()
     return dict(json.loads(text))
 
 
@@ -1005,14 +1005,14 @@ def aeronet_sky_comparison(
     symmetry_tolerance: float = 0.20,
     min_azimuth_deg: float = 6.0,
 ) -> dict[str, Any]:
-    """Compare :func:`orbitq.skyradiance.sky_radiance_rt` with measured sky radiance.
+    """Compare :func:`qeplar.skyradiance.sky_radiance_rt` with measured sky radiance.
 
     Data: the 27 almucantar scans at 675, 870 and 1020 nm from the AERONET
     Cimel sun photometer at NASA GSFC (Greenbelt, MD) on 11 June 2019, a very
     clear day (AOD₅₀₀ 0.043–0.076). Source: AERONET Version 3 raw sky radiance
     (Holben et al. 1998; Giles et al. 2019). Only the measured AOD₅₀₀ and the
     440–870 nm Ångström exponent at the scan time go into the model; every
-    other parameter is the :class:`~orbitq.skyradiance.SkyAtmosphere` default.
+    other parameter is the :class:`~qeplar.skyradiance.SkyAtmosphere` default.
 
     Cloud screening uses the standard AERONET symmetry test: left and right
     almucantar branches at the same azimuth must agree within
@@ -1022,7 +1022,7 @@ def aeronet_sky_comparison(
     Returns per-scan median ratios (model / measured) and, per wavelength and
     per scattering-angle band, the median ratio and the rms of log₁₀(ratio).
     """
-    from orbitq.skyradiance import SkyAtmosphere, sky_radiance_rt
+    from qeplar.skyradiance import SkyAtmosphere, sky_radiance_rt
 
     d = _aeronet_data()
     az = np.asarray(d["azimuth_deg"], dtype=float)

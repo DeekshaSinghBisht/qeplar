@@ -6,7 +6,7 @@ over several days:
 1. :func:`predict_contacts` finds every pass of every satellite over every
    station. Each satellite is propagated once on a coarse grid (one SGP4
    array call) and that ephemeris is shared by all stations. Every pass is
-   then simulated (:func:`orbitq.propagation.simulate_pass`) and its
+   then simulated (:func:`qeplar.propagation.simulate_pass`) and its
    expected key is computed with the chosen protocol (asymptotic or
    finite-key decoy BB84).
 2. :func:`schedule_contacts` resolves conflicts. A station tracks one
@@ -20,7 +20,7 @@ over several days:
 3. :func:`daily_key_table` and :class:`CampaignPlan` accumulate key per
    day, per station and per satellite.
 
-:func:`plan_campaign` chains the three steps, and ``orbitq plan`` is the
+:func:`plan_campaign` chains the three steps, and ``qeplar plan`` is the
 command-line front end.
 """
 
@@ -38,10 +38,10 @@ import numpy as np
 from pydantic import BaseModel, Field, field_validator
 from sgp4.api import Satrec, jday
 
-from orbitq.channel import pass_protocol_stats
-from orbitq.models import GroundStation, WeatherProfile
-from orbitq.passes import PassWindow, windows_from_scan
-from orbitq.propagation import satellite_ecef_array, simulate_pass, topocentric_array
+from qeplar.channel import pass_protocol_stats
+from qeplar.models import GroundStation, WeatherProfile
+from qeplar.passes import PassWindow, windows_from_scan
+from qeplar.propagation import satellite_ecef_array, simulate_pass, topocentric_array
 
 
 class Satellite(BaseModel):
@@ -290,15 +290,15 @@ def predict_contacts(
         daylight passes get the right background.
     protocol:
         ``"bb84"`` or ``"decoy"`` (asymptotic rates integrated over the pass,
-        :func:`orbitq.channel.pass_protocol_stats`) or ``"decoy_finite"``
+        :func:`qeplar.channel.pass_protocol_stats`) or ``"decoy_finite"``
         (the composable Lim et al. 2014 bound with the pass as one block,
-        :func:`orbitq.finite_key.pass_finite_key`).
+        :func:`qeplar.finite_key.pass_finite_key`).
     step_s:
         Time step of the per-pass simulation.
     protocol_kwargs:
         Extra arguments for the key-rate function.
     **simulate_kwargs:
-        Forwarded to :func:`orbitq.propagation.simulate_pass` (telescope,
+        Forwarded to :func:`qeplar.propagation.simulate_pass` (telescope,
         weather, sky model and so on). ``min_elevation_deg`` from this
         function's signature is used for both the pass mask and the simulation.
 
@@ -357,7 +357,7 @@ def _evaluate_contact(
         qber = 0.5
     else:
         if protocol == "decoy_finite":
-            from orbitq.finite_key import pass_finite_key
+            from qeplar.finite_key import pass_finite_key
 
             key = float(pass_finite_key(results, pulse_rate_hz=source_rate_hz, **protocol_kwargs).key_length_bits)
             skr = key / duration
@@ -582,7 +582,7 @@ def apply_cloud_model(
     rng: np.random.Generator | int | None = None,
 ) -> list[Contact]:
     """Return copies of ``contacts`` with cloud-weighted (or cloud-sampled) keys; see :func:`plan_campaign`."""
-    from orbitq.clouds import cloud_climatology, night_of
+    from qeplar.clouds import cloud_climatology, night_of
 
     if cloud_model not in ("expected", "sample"):
         raise ValueError("cloud_model must be 'expected' or 'sample'")
@@ -674,7 +674,7 @@ def plan_campaign(
     ``predict_kwargs`` go to :func:`predict_contacts` (mask, protocol,
     ``dark_only``, telescope parameters and so on).
 
-    Clouds (:mod:`orbitq.clouds`):
+    Clouds (:mod:`qeplar.clouds`):
 
     * ``"none"`` (default): clear sky everywhere, as before.
     * ``"expected"``: each contact's key is multiplied by the monthly
@@ -687,7 +687,7 @@ def plan_campaign(
       the spread.
 
     ``cloud_climatologies`` maps station names (lower case) to
-    :class:`~orbitq.clouds.CloudClimatology`. Missing stations use the
+    :class:`~qeplar.clouds.CloudClimatology`. Missing stations use the
     bundled data (built-in stations only).
     """
     if days <= 0:

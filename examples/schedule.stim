@@ -1,4 +1,4 @@
-# OrbitQ Stim schedule: 40 time steps, 1 qubit(s)
+# Qeplar Stim schedule: 40 time steps, 1 qubit(s)
 # Target qubit: 0
 # p_stim = 0.75 * depolarizing_prob (Stim Pauli parametrisation)
 

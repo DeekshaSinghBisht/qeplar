@@ -5,7 +5,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from orbitq import bbm92_key_rate, bbm92_parameters, detector_live_fraction
+from qeplar import bbm92_key_rate, bbm92_parameters, detector_live_fraction
 
 
 def test_live_fraction_ideal_and_values():
@@ -95,8 +95,8 @@ def test_finite_key_and_cli_accept_dead_time(tmp_path):
 
     from typer.testing import CliRunner
 
-    from orbitq import bbm92_pass_finite_key, get_builtin_station, simulate_pass, write_pass_csv
-    from orbitq.cli import app
+    from qeplar import bbm92_pass_finite_key, get_builtin_station, simulate_pass, write_pass_csv
+    from qeplar.cli import app
     tle = (
         "1 25544U 98067A   24001.50000000  .00016717  00000-0  10270-3 0  9000",
         "2 25544  51.6400 208.9163 0006703  69.9862  25.2906 15.49560532    10",

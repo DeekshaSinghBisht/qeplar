@@ -8,16 +8,16 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from typer.testing import CliRunner
 
-from orbitq import (
+from qeplar import (
     bbm92_finite_key_length,
     bbm92_pass_finite_key,
     bbm92_symmetric_finite_key,
 )
-from orbitq.channel import bbm92_parameters
-from orbitq.cli import app
-from orbitq.finite_key import _h2
-from orbitq.models import PassResult
-from orbitq.presets import YIN_2020_FINITE_KEY, yin2020_finite_key_check
+from qeplar.channel import bbm92_parameters
+from qeplar.cli import app
+from qeplar.finite_key import _h2
+from qeplar.models import PassResult
+from qeplar.presets import YIN_2020_FINITE_KEY, yin2020_finite_key_check
 
 runner = CliRunner()
 
@@ -167,11 +167,11 @@ class TestYin2020:
         assert YIN_2020_FINITE_KEY["secure_bits"] / YIN_2020_FINITE_KEY["duration_s"] == pytest.approx(0.12, rel=0.01)
 
     def test_optimistic_corner_reproduces_published_key(self, check):
-        """f → 1, ε = 1e-9: OrbitQ's composable bound gives 375 bits vs 372 published."""
+        """f → 1, ε = 1e-9: Qeplar's composable bound gives 375 bits vs 372 published."""
         row = next(r for r in check["grid"] if r["f_ec"] == 1.0 and r["eps"] == 1e-9)
         assert row["ratio"] == pytest.approx(1.0, abs=0.05)
 
-    def test_orbitq_never_more_optimistic_than_published(self, check):
+    def test_qeplar_never_more_optimistic_than_published(self, check):
         assert all(r["ratio"] <= 1.05 for r in check["grid"])
         assert all(r["threshold_qber"] <= check["published"]["threshold_qber"] for r in check["grid"])
 

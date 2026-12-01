@@ -1,23 +1,23 @@
-"""Reproducible runs from TOML or YAML scenario files (``orbitq run scenario.toml``).
+"""Reproducible runs from TOML or YAML scenario files (``qeplar run scenario.toml``).
 
 A scenario fully describes a run (satellite, station, physics settings,
 protocol and outputs), so a study can be shared and re-run as a single
 text file. TOML is read with the standard-library ``tomllib`` (``tomli`` on
-Python 3.10); YAML needs ``pyyaml`` (``pip install orbitq[yaml]``).
+Python 3.10); YAML needs ``pyyaml`` (``pip install qeplar[yaml]``).
 
 Kinds
 -----
 ``simulate``
     One downlink pass. ``[simulation]`` holds keyword arguments of
-    :func:`orbitq.propagation.simulate_pass_arrays`. ``[protocol]`` sets the key
+    :func:`qeplar.propagation.simulate_pass_arrays`. ``[protocol]`` sets the key
     protocol (``bb84``/``decoy``/``decoy_finite``) or ``cv`` (GG02).
     ``monte_carlo = N`` adds uncertainty bands.
 ``uplink``
-    Ground → satellite pass (:func:`orbitq.links.simulate_uplink_arrays`).
+    Ground → satellite pass (:func:`qeplar.links.simulate_uplink_arrays`).
 ``plan``
-    Constellation campaign (:func:`orbitq.constellation.plan_campaign`).
+    Constellation campaign (:func:`qeplar.constellation.plan_campaign`).
 ``isl``
-    Inter-satellite link (:func:`orbitq.links.simulate_isl`).
+    Inter-satellite link (:func:`qeplar.links.simulate_isl`).
 
 Example::
 
@@ -59,7 +59,7 @@ from typing import Any
 
 import numpy as np
 
-from orbitq.models import GroundStation, WeatherProfile, get_builtin_station
+from qeplar.models import GroundStation, WeatherProfile, get_builtin_station
 
 KINDS = ("simulate", "uplink", "plan", "isl")
 
@@ -83,7 +83,7 @@ def load_scenario(path: str | Path) -> dict[str, Any]:
         try:
             import yaml
         except ImportError as exc:  # pragma: no cover - optional dependency
-            raise ImportError("YAML scenarios need pyyaml: pip install 'orbitq[yaml]'") from exc
+            raise ImportError("YAML scenarios need pyyaml: pip install 'qeplar[yaml]'") from exc
         data = yaml.safe_load(text) or {}
     elif suffix == ".json":
         data = json.loads(text)
@@ -115,19 +115,19 @@ def _station(spec: Any) -> GroundStation:
 
 
 def _tle(spec: dict[str, Any], base: Path) -> tuple[str, str]:
-    from orbitq.propagation import load_tle_file
+    from qeplar.propagation import load_tle_file
 
     if "tle" in spec:
         lines = spec["tle"]
         if isinstance(lines, str):
-            from orbitq.propagation import parse_tle
+            from qeplar.propagation import parse_tle
 
             return parse_tle(lines)
         return str(lines[0]), str(lines[1])
     if "tle_file" in spec:
         return load_tle_file(base / spec["tle_file"])
     if "historical" in spec:
-        from orbitq.presets import historical_tle
+        from qeplar.presets import historical_tle
 
         return historical_tle(spec["historical"])
     raise ValueError("satellite needs 'tle', 'tle_file' or 'historical'")
@@ -140,7 +140,7 @@ def _sim_kwargs(sim: dict[str, Any]) -> dict[str, Any]:
     if "weather" in kw:
         kw["weather"] = WeatherProfile(kw["weather"])
     if "sky_atmosphere" in kw and isinstance(kw["sky_atmosphere"], dict):
-        from orbitq.skyradiance import SkyAtmosphere
+        from qeplar.skyradiance import SkyAtmosphere
 
         kw["sky_atmosphere"] = SkyAtmosphere(**kw["sky_atmosphere"])
     return kw
@@ -150,12 +150,12 @@ def _write_outputs(out: dict[str, Any], base: Path, arrays: Any = None, plan: An
                    summary: dict[str, Any] | None = None) -> list[str]:
     written = []
     if arrays is not None and "csv" in out:
-        from orbitq.exporters import write_pass_csv
+        from qeplar.exporters import write_pass_csv
 
         p = write_pass_csv(arrays.to_results(), base / out["csv"])
         written.append(str(p))
     if plan is not None and "csv" in out:
-        from orbitq.constellation import write_contacts_csv
+        from qeplar.constellation import write_contacts_csv
 
         written.append(str(write_contacts_csv(plan, base / out["csv"])))
     if summary is not None and "json" in out:
@@ -188,11 +188,11 @@ def run_scenario(scenario: str | Path | dict[str, Any]) -> dict[str, Any]:
         st = _station(data.get("station", "matera"))
         kw = _sim_kwargs(data.get("simulation", {}))
         if kind == "simulate":
-            from orbitq.propagation import simulate_pass_arrays
+            from qeplar.propagation import simulate_pass_arrays
 
             arr = simulate_pass_arrays(tle, st, **kw)
         else:
-            from orbitq.links import simulate_uplink_arrays
+            from qeplar.links import simulate_uplink_arrays
 
             arr = simulate_uplink_arrays(tle, st, **kw)
         summary.update(station=st.name, steps=len(arr))
@@ -202,18 +202,18 @@ def run_scenario(scenario: str | Path | dict[str, Any]) -> dict[str, Any]:
         pname = proto.get("name", "decoy")
         pkw = {k: v for k, v in proto.items() if k not in ("name", "monte_carlo", "seed")}
         if pname == "cv":
-            from orbitq.cvqkd import cv_pass_key
+            from qeplar.cvqkd import cv_pass_key
 
             r = cv_pass_key(arr, **pkw)
             summary.update(protocol="cv", key_bits=r["total_key_bits"], positive_fraction=r["positive_fraction"])
         else:
-            from orbitq.uncertainty import pass_key_from_arrays
+            from qeplar.uncertainty import pass_key_from_arrays
 
             src = float(kw.get("source_rate_hz", 1.0e8))
             summary.update(protocol=pname, key_bits=pass_key_from_arrays(arr, pname, src, **pkw))
         n_mc = int(proto.get("monte_carlo", 0))
         if n_mc and kind == "simulate" and pname != "cv":
-            from orbitq.uncertainty import monte_carlo_key
+            from qeplar.uncertainty import monte_carlo_key
 
             u = monte_carlo_key(tle, st, n_samples=n_mc, protocol=pname, rng=proto.get("seed"),
                                 protocol_kwargs=pkw, **kw)
@@ -223,7 +223,7 @@ def run_scenario(scenario: str | Path | dict[str, Any]) -> dict[str, Any]:
                                         "text": u.summary()})
         summary["outputs"] = _write_outputs(out, base, arrays=arr, summary=None)
     elif kind == "plan":
-        from orbitq.constellation import load_tle_catalog, plan_campaign, walker_from_spec
+        from qeplar.constellation import load_tle_catalog, plan_campaign, walker_from_spec
 
         c = data.get("constellation", {})
         start = _parse_time(c.get("start", datetime.now(timezone.utc).isoformat()))
@@ -245,7 +245,7 @@ def run_scenario(scenario: str | Path | dict[str, Any]) -> dict[str, Any]:
             summary["relay_key_bits"] = plan.relay_key(a, b)["total_bits"]
         summary["outputs"] = _write_outputs(out, base, plan=plan)
     else:  # isl
-        from orbitq.links import simulate_isl
+        from qeplar.links import simulate_isl
 
         sats = data.get("satellites", {})
         ta, tb = _tle(sats.get("a", {}), base), _tle(sats.get("b", {}), base)

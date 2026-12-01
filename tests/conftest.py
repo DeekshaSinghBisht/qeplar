@@ -1,4 +1,4 @@
-"""Shared fixtures for OrbitQ tests."""
+"""Shared fixtures for Qeplar tests."""
 
 import pytest
 
@@ -20,6 +20,6 @@ def iss_tle_text():
 
 @pytest.fixture
 def matera_station():
-    from orbitq.models import GroundStation
+    from qeplar.models import GroundStation
 
     return GroundStation(name="Matera", latitude_deg=40.65, longitude_deg=16.70, altitude_m=530.0)

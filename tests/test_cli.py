@@ -2,7 +2,7 @@
 
 from typer.testing import CliRunner
 
-from orbitq.cli import app
+from qeplar.cli import app
 
 runner = CliRunner()
 
@@ -18,7 +18,7 @@ def test_help():
 def test_version():
     result = runner.invoke(app, ["--version"])
     assert result.exit_code == 0
-    assert "orbitq" in result.output.lower()
+    assert "qeplar" in result.output.lower()
 
 
 def test_stations():
@@ -112,7 +112,7 @@ def test_benchmark_distance_filter(tmp_path, iss_tle_text):
 
 
 def test_simulate_default_drops_below_horizon(tmp_path, iss_tle_text):
-    from orbitq.exporters import load_pass_csv
+    from qeplar.exporters import load_pass_csv
 
     tle = tmp_path / "iss.tle"
     tle.write_text(iss_tle_text)
@@ -168,7 +168,7 @@ def test_passes_command(tmp_path, iss_tle_text):
                                  "--start", "2024-01-01T00:00:00Z", "--days", "1", "-o", str(out)])
     assert result.exit_code == 0, result.output
     assert "dark" in result.output
-    assert "orbitq simulate" in result.output
+    assert "qeplar simulate" in result.output
     lines = out.read_text().splitlines()
     assert lines[0].startswith("aos_utc,tca_utc,los_utc")
     assert len(lines) > 2

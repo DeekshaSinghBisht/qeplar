@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 import pytest
 from pydantic import ValidationError
 
-from orbitq.models import (
+from qeplar.models import (
     EXTINCTION_PER_KM,
     GroundStation,
     PassResult,

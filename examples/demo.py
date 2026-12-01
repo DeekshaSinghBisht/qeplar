@@ -1,4 +1,4 @@
-"""OrbitQ end-to-end demo.
+"""Qeplar end-to-end demo.
 
 TLE -> pass prediction -> pass CSV -> Qiskit JSON + Stim schedule -> key rates
 (ideal BB84, decoy-state BB84, BBM92 dual downlink) -> Stim QEC memory with
@@ -10,7 +10,7 @@ Usage (from the ``examples/`` directory):
 
 from datetime import datetime, timezone
 
-from orbitq import (
+from qeplar import (
     WeatherProfile,
     export_qiskit_noise_model,
     export_stim_schedule,
@@ -70,7 +70,7 @@ try:
     import pymatching
     import stim
 except ImportError:
-    print("Install orbitq[stim] and pymatching for the QEC demo")
+    print("Install qeplar[stim] and pymatching for the QEC demo")
 else:
     rounds = len(results)
     for d in (3, 5, 7):

@@ -11,7 +11,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from typer.testing import CliRunner
 
-from orbitq import (
+from qeplar import (
     MICIUS_UPLINK,
     UncertaintySpec,
     aeronet_sky_comparison,
@@ -40,9 +40,9 @@ from orbitq import (
     walker_constellation,
     yin_chsh_check,
 )
-from orbitq.cli import app
-from orbitq.cvqkd import _entropy_from_nu
-from orbitq.skyradiance import SkyAtmosphere
+from qeplar.cli import app
+from qeplar.cvqkd import _entropy_from_nu
+from qeplar.skyradiance import SkyAtmosphere
 
 L1 = "1 25544U 98067A   24001.50000000  .00016717  00000-0  10270-3 0  9000"
 L2 = "2 25544  51.6400 208.9163 0006703  69.9862  25.2906 15.49560532    10"
@@ -84,7 +84,7 @@ class TestCHSH:
         assert r["window_s"] == pytest.approx(275, abs=10)
 
     def test_chsh_pass(self) -> None:
-        from orbitq import chsh_pass, simulate_pass
+        from qeplar import chsh_pass, simulate_pass
 
         kw = {"duration_s": 300, "step_s": 10, "start_time_utc": T0, "min_elevation_deg": 10}
         a = simulate_pass((L1, L2), MATERA, **kw)
@@ -123,7 +123,7 @@ class TestUncertainty:
         assert sens["model_offset_db"] < -0.8
 
     def test_model_offset_matches_lognormal(self) -> None:
-        from orbitq.uncertainty import lognormal_interval
+        from qeplar.uncertainty import lognormal_interval
 
         u = monte_carlo_key((L1, L2), MATERA, n_samples=400, rng=1,
                             spec=UncertaintySpec(0.0, 0.0, 0.0, 2.5), **self.KW)
@@ -212,7 +212,7 @@ class TestUplink:
         assert r["total"].shape == (2,) and r["total"][0] > r["total"][1]
 
     def test_simulate_uplink(self) -> None:
-        from orbitq.presets import historical_tle
+        from qeplar.presets import historical_tle
 
         arr = simulate_uplink_arrays(historical_tle("micius_2016-12-19"), get_builtin_station("ngari"),
                                      duration_s=400, step_s=10,

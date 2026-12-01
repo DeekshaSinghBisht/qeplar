@@ -1,12 +1,12 @@
-"""Each physics option of ``orbitq simulate`` must reach the CSV in the expected direction."""
+"""Each physics option of ``qeplar simulate`` must reach the CSV in the expected direction."""
 
 import csv
 
 import pytest
 from typer.testing import CliRunner
 
-from orbitq.cli import app
-from orbitq.presets import micius_2016_tle
+from qeplar.cli import app
+from qeplar.presets import micius_2016_tle
 
 BASE = ["--station", "xinglong", "--start", "2016-12-19T16:50:00Z", "--duration", "240",
         "--step", "30", "--min-elevation", "20"]

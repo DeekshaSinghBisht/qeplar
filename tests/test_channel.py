@@ -5,14 +5,14 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from orbitq.channel import (
+from qeplar.channel import (
     background_photon_rate,
     bb84_secret_key_rate,
     depolarizing_probability,
     pass_average_skr,
     qber_estimate,
 )
-from orbitq.models import WeatherProfile
+from qeplar.models import WeatherProfile
 
 
 class TestBackground:
@@ -105,7 +105,7 @@ class TestPassAverage:
     def test_synthetic_pass(self, iss_tle, matera_station):
         from datetime import datetime, timezone
 
-        from orbitq.propagation import simulate_pass
+        from qeplar.propagation import simulate_pass
 
         results = simulate_pass(
             tle_lines=iss_tle, station=matera_station, duration_s=300, step_s=60,
@@ -133,14 +133,14 @@ def test_property_skr_nonnegative(eta):
 
 class TestFading:
     def test_quadrature_preserves_mean(self):
-        from orbitq.channel import lognormal_fading_samples
+        from qeplar.channel import lognormal_fading_samples
 
         nodes, w = lognormal_fading_samples(1e-3, 0.5)
         assert w.sum() == pytest.approx(1.0)
         assert float((nodes * w).sum()) == pytest.approx(1e-3, rel=1e-6)
 
     def test_quadrature_variance(self):
-        from orbitq.channel import lognormal_fading_samples
+        from qeplar.channel import lognormal_fading_samples
 
         nodes, w = lognormal_fading_samples(1e-3, 0.3)
         mean = float((nodes * w).sum())
@@ -148,18 +148,18 @@ class TestFading:
         assert var / mean**2 == pytest.approx(0.3, rel=1e-3)  # normalised variance = σ_I²
 
     def test_zero_scintillation_equals_plain(self):
-        from orbitq.channel import bb84_secret_key_rate_fading
+        from qeplar.channel import bb84_secret_key_rate_fading
 
         assert bb84_secret_key_rate_fading(1e-3, 0.0) == pytest.approx(bb84_secret_key_rate(1e-3))
 
     def test_zero_eta(self):
-        from orbitq.channel import bb84_secret_key_rate_fading
+        from qeplar.channel import bb84_secret_key_rate_fading
 
         assert bb84_secret_key_rate_fading(0.0, 1.0) == 0.0
 
     def test_fading_helps_below_threshold(self):
         # Mean link below the QBER threshold: bright fades still yield key
-        from orbitq.channel import bb84_secret_key_rate_fading
+        from qeplar.channel import bb84_secret_key_rate_fading
 
         assert bb84_secret_key_rate(1.5e-5) == 0.0
         assert bb84_secret_key_rate_fading(1.5e-5, 1.0) > 0.0
@@ -167,7 +167,7 @@ class TestFading:
     def test_pass_average_fading_flag(self, iss_tle, matera_station):
         from datetime import datetime, timezone
 
-        from orbitq.propagation import simulate_pass
+        from qeplar.propagation import simulate_pass
 
         res = simulate_pass(iss_tle, matera_station, duration_s=300, step_s=30,
                             start_time_utc=datetime(2024, 1, 1, 15, 10, tzinfo=timezone.utc),
@@ -184,6 +184,6 @@ class TestFading:
 )
 @settings(max_examples=30, deadline=None)
 def test_property_fading_skr_nonnegative(eta, s2):
-    from orbitq.channel import bb84_secret_key_rate_fading
+    from qeplar.channel import bb84_secret_key_rate_fading
 
     assert bb84_secret_key_rate_fading(eta, s2) >= 0.0

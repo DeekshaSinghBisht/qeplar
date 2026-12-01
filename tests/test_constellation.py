@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from sgp4.api import Satrec, jday
 
-from orbitq import (
+from qeplar import (
     Contact,
     PassWindow,
     Satellite,
@@ -25,7 +25,7 @@ from orbitq import (
     walker_constellation,
     write_contacts_csv,
 )
-from orbitq.constellation import _tle_checksum, circular_mean_motion
+from qeplar.constellation import _tle_checksum, circular_mean_motion
 
 ISS = (
     "1 25544U 98067A   24001.50000000  .00016717  00000-0  10270-3 0  9000",
@@ -40,7 +40,7 @@ STATIONS = [get_builtin_station(n) for n in ("matera", "graz", "xinglong")]
 
 def test_checksum_on_real_tles():
     """Every stored Space-Track element set carries a valid checksum."""
-    from orbitq.presets import _tle_db
+    from qeplar.presets import _tle_db
 
     keys = [k for k in _tle_db() if not k.startswith("_")]
     assert len(keys) > 10
@@ -269,7 +269,7 @@ def test_plan_is_fast(constellation):
 def test_cli_plan(tmp_path, constellation):
     from typer.testing import CliRunner
 
-    from orbitq.cli import app
+    from qeplar.cli import app
 
     runner = CliRunner()
     r = runner.invoke(app, ["plan", "--walker", "4/2/1@500", "--stations", "matera,graz", "--days", "1",

@@ -3,9 +3,9 @@
 import pytest
 from typer.testing import CliRunner
 
-from orbitq import find_passes
-from orbitq.cli import app
-from orbitq.presets import (
+from qeplar import find_passes
+from qeplar.cli import app
+from qeplar.presets import (
     MICIUS_2016,
     MICIUS_2016_FITTED_EXTINCTION,
     MICIUS_2016_MEASURED,
@@ -73,7 +73,7 @@ class TestOneParameterFit:
         assert fitted["finite_key_bits"] < fitted["asymptotic_key_bits"]
 
     def test_zenith_transmittance_plausible(self):
-        from orbitq import beer_lambert_transmittance
+        from qeplar import beer_lambert_transmittance
 
         t = beer_lambert_transmittance(500, 90, MICIUS_2016_FITTED_EXTINCTION, station_altitude_m=890)
         assert 0.3 < t < 0.8
@@ -81,7 +81,7 @@ class TestOneParameterFit:
 
 class TestUnfitted:
     def test_clear_night_overpredicts(self, unfitted):
-        # Without the fit the default clear sky is optimistic by ~3x: OrbitQ
+        # Without the fit the default clear sky is optimistic by ~3x: Qeplar
         # does not model turbulence coupling loss / real-site aerosol.
         ratio = unfitted["detections"] / MICIUS_2016_MEASURED["detections"]
         assert 2 < ratio < 4
@@ -97,7 +97,7 @@ def test_measured_background_option():
 
 
 def test_measured_key_check_brackets_published():
-    from orbitq.presets import micius_measured_key_check
+    from qeplar.presets import micius_measured_key_check
 
     k = micius_measured_key_check()
     assert k["finite_key_bits"] < k["published_key_bits"] < k["asymptotic_key_bits"]
@@ -122,7 +122,7 @@ def test_cli_validate_unknown():
 def test_cli_benchmark_finite_key(tmp_path):
     from datetime import datetime, timezone
 
-    from orbitq import simulate_pass, write_pass_csv
+    from qeplar import simulate_pass, write_pass_csv
 
     res = simulate_pass(micius_2016_tle(), micius_2016_station(),
                         start_time_utc=datetime(2016, 12, 19, 16, 48, tzinfo=timezone.utc),

@@ -11,9 +11,9 @@ import pytest
 from sgp4.api import Satrec
 from typer.testing import CliRunner
 
-from orbitq import GroundStation, clock_doppler, compute_pass_geometry, get_builtin_station
-from orbitq.cli import app
-from orbitq.presets import (
+from qeplar import GroundStation, clock_doppler, compute_pass_geometry, get_builtin_station
+from qeplar.cli import app
+from qeplar.presets import (
     MICIUS_CAMPAIGN,
     SOTA_2016_MEASURED,
     campaign_summary,

@@ -23,7 +23,7 @@ Why CV for satellites? The local oscillator acts as a mode filter
 (single spatial, temporal and spectral mode), so sky background is almost
 completely rejected and CV-QKD can run in daylight. The price is that the
 signal must be coupled into the LO mode, i.e. a single-mode fibre
-(``receiver_coupling="smf"`` in :func:`orbitq.propagation.simulate_pass`). In
+(``receiver_coupling="smf"`` in :func:`qeplar.propagation.simulate_pass`). In
 addition, atmospheric *fading* turns into excess noise:
 ``ξ_fad = V_A · Var(√T)/⟨√T⟩²`` (Dequal et al., *npj Quantum Inf.* 7, 3, 2021),
 which :func:`fading_excess_noise` computes from the scintillation index.
@@ -186,7 +186,7 @@ def cv_pass_key(
     include_fading: bool = True,
     detector_in_transmittance: bool = True,
 ) -> dict[str, float | np.ndarray]:
-    """GG02 key over a simulated pass (:class:`~orbitq.propagation.PassArrays`).
+    """GG02 key over a simulated pass (:class:`~qeplar.propagation.PassArrays`).
 
     The channel transmittance per step is ``transmittance_eta``. Use
     ``receiver_coupling="smf"`` so that it includes single-mode coupling into

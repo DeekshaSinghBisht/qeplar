@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 from typer.testing import CliRunner
 
-from orbitq.cli import app
-from orbitq.models import get_builtin_station
-from orbitq.presets import (
+from qeplar.cli import app
+from qeplar.models import get_builtin_station
+from qeplar.presets import (
     MICIUS_2016_FITTED_EXTINCTION,
     YIN_2020_NIGHTS,
     YIN_2020_SINGLE_LINK,

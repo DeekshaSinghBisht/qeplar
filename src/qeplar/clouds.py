@@ -1,6 +1,6 @@
 """Cloud climatology: how often is the sky actually clear at a station?
 
-Optical QKD needs a cloud-free line of sight. OrbitQ's link models assume
+Optical QKD needs a cloud-free line of sight. Qeplar's link models assume
 clear air, so the campaign planner multiplies by the probability that the
 night is clear (``cloud_model="expected"``) or draws random weather
 (``cloud_model="sample"``).
@@ -36,7 +36,7 @@ from typing import Any
 
 import numpy as np
 
-from orbitq.solar import sun_position_jd
+from qeplar.solar import sun_position_jd
 
 _BINS = np.array([0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100], dtype=float)
 CLEAR_NIGHT_THRESHOLD_PERCENT = 20.0
@@ -44,7 +44,7 @@ CLEAR_NIGHT_THRESHOLD_PERCENT = 20.0
 
 @lru_cache(maxsize=1)
 def _db() -> dict[str, Any]:
-    text = resources.files("orbitq").joinpath("data/cloud_climatology.json").read_text()
+    text = resources.files("qeplar").joinpath("data/cloud_climatology.json").read_text()
     return dict(json.loads(text))
 
 
@@ -119,7 +119,7 @@ class CloudClimatology:
 
 
 def cloud_climatology(station: Any) -> CloudClimatology:
-    """Bundled climatology for a built-in station (name or :class:`~orbitq.models.GroundStation`).
+    """Bundled climatology for a built-in station (name or :class:`~qeplar.models.GroundStation`).
 
     Raises
     ------
@@ -131,7 +131,7 @@ def cloud_climatology(station: Any) -> CloudClimatology:
     db = _db()["stations"]
     if name not in db:
         raise KeyError(f"No bundled cloud climatology for {name!r}. Available: {', '.join(sorted(db))}. "
-                       "Use orbitq.clouds.fetch_cloud_climatology(lat, lon) for other sites.")
+                       "Use qeplar.clouds.fetch_cloud_climatology(lat, lon) for other sites.")
     return CloudClimatology(name, db[name]["hist"], db[name]["markov"])
 
 
@@ -191,7 +191,7 @@ def fetch_hourly_cloud_cover(latitude_deg: float, longitude_deg: float, start_da
     url = ("https://archive-api.open-meteo.com/v1/archive?"
            f"latitude={latitude_deg:.4f}&longitude={longitude_deg:.4f}&start_date={start_date}"
            f"&end_date={end_date}&hourly=cloud_cover&timezone=GMT")
-    req = urllib.request.Request(url, headers={"User-Agent": "orbitq"})
+    req = urllib.request.Request(url, headers={"User-Agent": "qeplar"})
     with urllib.request.urlopen(req, timeout=timeout_s) as r:
         data = json.loads(r.read().decode())
     times = [datetime.fromisoformat(t).replace(tzinfo=timezone.utc) for t in data["hourly"]["time"]]

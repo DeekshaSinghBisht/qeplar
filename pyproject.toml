@@ -3,14 +3,14 @@ requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "orbitq"
-version = "0.8.0"
-description = "OrbitQ: Space-quantum channel simulation — TLE orbital propagation to quantum noise models"
+name = "qeplar"
+version = "0.8.1"
+description = "Qeplar: Space-quantum channel simulation — TLE orbital propagation to quantum noise models"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
-authors = [{ name = "OrbitQ Contributors" }]
+authors = [{ name = "Qeplar Contributors" }]
 keywords = ["quantum", "satellite", "QKD", "astrodynamics", "sgp4", "channel-model"]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -66,27 +66,27 @@ all = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/orbitq/orbitq"
-Repository = "https://github.com/orbitq/orbitq"
-Documentation = "https://orbitq.github.io/orbitq/"
-Issues = "https://github.com/orbitq/orbitq/issues"
-Changelog = "https://github.com/orbitq/orbitq/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/DeekshaSinghBisht/qeplar"
+Repository = "https://github.com/DeekshaSinghBisht/qeplar"
+Documentation = "https://deekshasinghbisht.github.io/qeplar/"
+Issues = "https://github.com/DeekshaSinghBisht/qeplar/issues"
+Changelog = "https://github.com/DeekshaSinghBisht/qeplar/blob/main/CHANGELOG.md"
 
 [project.scripts]
-orbitq = "orbitq.cli:app"
+qeplar = "qeplar.cli:app"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-orbitq = ["py.typed", "data/*.json"]
+qeplar = ["py.typed", "data/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-v --tb=short"
 
 [tool.coverage.run]
-source = ["orbitq"]
+source = ["qeplar"]
 branch = true
 
 [tool.coverage.report]

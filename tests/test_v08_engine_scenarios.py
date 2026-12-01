@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from typer.testing import CliRunner
 
-from orbitq import (
+from qeplar import (
     DETECTOR_PRESETS,
     PassArrays,
     detector_preset,
@@ -23,7 +23,7 @@ from orbitq import (
     simulate_pass_arrays,
     walker_from_spec,
 )
-from orbitq.cli import app
+from qeplar.cli import app
 
 L1 = "1 25544U 98067A   24001.50000000  .00016717  00000-0  10270-3 0  9000"
 L2 = "2 25544  51.6400 208.9163 0006703  69.9862  25.2906 15.49560532    10"
@@ -139,7 +139,7 @@ class TestScenario:
         assert saved["key_bits"] == pytest.approx(s["key_bits"])
 
     def test_matches_direct_call(self, tmp_path) -> None:
-        from orbitq.uncertainty import pass_key_from_arrays
+        from qeplar.uncertainty import pass_key_from_arrays
 
         f = tmp_path / "s.toml"
         f.write_text(SIM_TOML)
@@ -258,7 +258,7 @@ class TestScenarioKinds:
 
 class TestNewCommands:
     def test_uplink_and_isl_cli(self, tmp_path) -> None:
-        from orbitq.presets import historical_tle
+        from qeplar.presets import historical_tle
 
         l1, l2 = historical_tle("micius_2016-12-19")
         f = tmp_path / "m.tle"
@@ -304,7 +304,7 @@ class TestCliExtras:
         assert r.exit_code == 0, r.output
         r = CliRunner().invoke(app, [*base, "--spectral", "-o", str(out)])
         assert r.exit_code == 0, r.output
-        from orbitq import load_pass_csv
+        from qeplar import load_pass_csv
 
         plain, spec = load_pass_csv(tmp_path / "plain.csv"), load_pass_csv(out)
         # less extinction at 1550 nm than the 810 nm reference
@@ -356,4 +356,4 @@ def test_run_reports_missing_yaml_cleanly(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(builtins, "__import__", fake_import)
     r = CliRunner().invoke(app, ["run", str(f)])
     assert r.exit_code == 2
-    assert "orbitq[yaml]" in r.output
+    assert "qeplar[yaml]" in r.output

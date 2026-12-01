@@ -3,7 +3,7 @@
 
 Usage::
 
-    pytest --cov=orbitq --cov-report=xml
+    pytest --cov=qeplar --cov-report=xml
     python scripts/coverage_badge.py coverage.xml -o docs/badges
 
 No network access or third-party service is needed: the SVG is drawn here,

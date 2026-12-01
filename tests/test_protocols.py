@@ -8,7 +8,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from orbitq.channel import (
+from qeplar.channel import (
     background_yield_per_pulse,
     bb84_secret_key_rate,
     bbm92_key_rate,
@@ -19,7 +19,7 @@ from orbitq.channel import (
     optimal_decoy_mu,
     pass_protocol_stats,
 )
-from orbitq.models import PassResult
+from qeplar.models import PassResult
 
 # GYS experiment parameters used by Ma, Qi, Zhao & Lo, PRA 72, 012326 (2005)
 GYS = {"eta_bob": 0.045, "alpha": 0.21, "Y0": 1.7e-6, "e_d": 0.033, "f": 1.22}

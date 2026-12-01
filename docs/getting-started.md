@@ -3,19 +3,19 @@
 ## Installation
 
 ```bash
-pip install orbitq                        # core: numpy, sgp4, pydantic, typer, rich
-pip install "orbitq[qiskit,stim]"         # Qiskit Aer and Stim exporters
-pip install "orbitq[optimize,yaml]"       # exact MILP scheduler (SciPy) and YAML scenarios
-pip install "orbitq[all]"                 # everything
+pip install qeplar                        # core: numpy, sgp4, pydantic, typer, rich
+pip install "qeplar[qiskit,stim]"         # Qiskit Aer and Stim exporters
+pip install "qeplar[optimize,yaml]"       # exact MILP scheduler (SciPy) and YAML scenarios
+pip install "qeplar[all]"                 # everything
 ```
 
-OrbitQ needs Python 3.10 or newer. TOML scenarios use the standard-library
+Qeplar needs Python 3.10 or newer. TOML scenarios use the standard-library
 `tomllib`, or `tomli` on Python 3.10, which is installed automatically.
 
 For development:
 
 ```bash
-git clone https://github.com/orbitq/orbitq && cd orbitq
+git clone https://github.com/DeekshaSinghBisht/qeplar && cd qeplar
 pip install -e ".[all,dev,docs]"
 pytest                       # 642 tests, about 30 s
 mkdocs serve                 # this site, at http://127.0.0.1:8000
@@ -26,7 +26,7 @@ python scripts/build_api_docs.py   # API reference → docs/api/
 
 ```python
 from datetime import datetime, timezone
-import orbitq as oq
+import qeplar as oq
 
 tle = ("1 25544U 98067A   24001.50000000  .00016717  00000-0  10270-3 0  9000",
        "2 25544  51.6400 208.9163 0006703  69.9862  25.2906 15.49560532    10")
@@ -48,18 +48,18 @@ between the two.
 ## Your first pass (command line)
 
 ```bash
-orbitq stations                                   # built-in ground stations
-orbitq passes --tle examples/iss.tle --station matera --start 2024-01-01T00:00:00Z
-orbitq simulate --tle examples/iss.tle --station matera --start 2024-01-01T15:07:00Z \
+qeplar stations                                   # built-in ground stations
+qeplar passes --tle examples/iss.tle --station matera --start 2024-01-01T00:00:00Z
+qeplar simulate --tle examples/iss.tle --station matera --start 2024-01-01T15:07:00Z \
                 --duration 600 --output pass.csv --monte-carlo 200 --seed 1
-orbitq benchmark --input pass.csv --protocol decoy --finite-key
-orbitq export --input pass.csv --format qiskit --output noise_model.json
+qeplar benchmark --input pass.csv --protocol decoy --finite-key
+qeplar export --input pass.csv --format qiskit --output noise_model.json
 ```
 
 Or describe the whole run in a file and run it:
 
 ```bash
-orbitq run examples/scenarios/matera_pass.toml
+qeplar run examples/scenarios/matera_pass.toml
 ```
 
 See [Scenario files](scenarios.md).

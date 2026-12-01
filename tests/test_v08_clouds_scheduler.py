@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta, timezone
 import numpy as np
 import pytest
 
-from orbitq import (
+from qeplar import (
     CloudClimatology,
     Contact,
     PassWindow,
@@ -20,8 +20,8 @@ from orbitq import (
     trusted_relay_key,
     walker_constellation,
 )
-from orbitq.clouds import climatology_from_hourly, night_of
-from orbitq.constellation import _conflicts
+from qeplar.clouds import climatology_from_hourly, night_of
+from qeplar.constellation import _conflicts
 
 T0 = datetime(2025, 3, 10, 12, tzinfo=timezone.utc)
 
@@ -86,7 +86,7 @@ def sats():
 
 class TestCloudPlanning:
     def test_models(self, sats) -> None:
-        from orbitq import get_builtin_station
+        from qeplar import get_builtin_station
 
         st = [get_builtin_station(n) for n in ("matera", "bhubaneswar")]
         none = plan_campaign(sats, st, T0, days=1.0)
@@ -100,7 +100,7 @@ class TestCloudPlanning:
         assert smp.total_key_bits <= none.total_key_bits + 1e-6
 
     def test_custom_climatology(self, sats) -> None:
-        from orbitq import get_builtin_station
+        from qeplar import get_builtin_station
 
         never = CloudClimatology("x", [[0] * 9 + [10]] * 12, [[0, 1, 0, 1]] * 12)
         plan = plan_campaign(sats, [get_builtin_station("matera")], T0, days=1.0, cloud_model="expected",
@@ -147,7 +147,7 @@ class TestExactScheduler:
 
     def test_exact_at_least_greedy_on_constellation(self, sats) -> None:
         pytest.importorskip("scipy")
-        from orbitq import get_builtin_station, predict_contacts
+        from qeplar import get_builtin_station, predict_contacts
 
         st = [get_builtin_station(n) for n in ("matera", "graz", "vienna")]
         cs = predict_contacts(sats, st, T0, 86400.0)

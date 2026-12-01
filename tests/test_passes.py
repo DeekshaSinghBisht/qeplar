@@ -1,4 +1,4 @@
-"""Tests for the pass predictor (orbitq.passes)."""
+"""Tests for the pass predictor (qeplar.passes)."""
 
 import itertools
 from datetime import datetime, timedelta, timezone
@@ -6,9 +6,9 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sgp4.api import Satrec
 
-from orbitq.models import GroundStation
-from orbitq.passes import PassWindow, find_passes
-from orbitq.propagation import compute_pass_geometry
+from qeplar.models import GroundStation
+from qeplar.passes import PassWindow, find_passes
+from qeplar.propagation import compute_pass_geometry
 
 T0 = datetime(2024, 1, 1, tzinfo=timezone.utc)
 

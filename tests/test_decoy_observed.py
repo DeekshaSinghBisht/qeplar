@@ -6,7 +6,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from orbitq import (
+from qeplar import (
     decoy_bb84_parameters,
     decoy_bounds_from_observed,
     decoy_key_rate_from_observed,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""OrbitQ performance benchmarks (run in CI to catch slow-downs).
+"""Qeplar performance benchmarks (run in CI to catch slow-downs).
 
 Usage::
 
@@ -32,8 +32,8 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import numpy as np
 
-import orbitq
-from orbitq import (
+import qeplar
+from qeplar import (
     cv_key_rate,
     find_passes,
     get_builtin_station,
@@ -111,12 +111,12 @@ def main() -> int:
     print(md)
     if args.output:
         args.output.write_text(json.dumps({
-            "orbitq": orbitq.__version__, "python": platform.python_version(), "machine": platform.machine(),
+            "qeplar": qeplar.__version__, "python": platform.python_version(), "machine": platform.machine(),
             "date": datetime.now(timezone.utc).isoformat(timespec="seconds"), "results": res,
         }, indent=2))
     if args.markdown and os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
-            fh.write("## OrbitQ benchmarks\n\n" + md + "\n")
+            fh.write("## Qeplar benchmarks\n\n" + md + "\n")
     if baseline:
         slow = {k: v / baseline[k] for k, v in res.items() if k in baseline and v > args.tolerance * baseline[k]}
         if slow:

@@ -7,9 +7,9 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from orbitq import get_builtin_station, simulate_pass
-from orbitq.models import WeatherProfile
-from orbitq.solar import (
+from qeplar import get_builtin_station, simulate_pass
+from qeplar.models import WeatherProfile
+from qeplar.solar import (
     illumination_class,
     sky_background_scale,
     sun_elevation_deg,

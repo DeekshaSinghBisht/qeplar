@@ -1,53 +1,66 @@
 # Changelog
 
+## 0.8.1 — 2026-11-30
+
+### Changed
+- **The project is renamed from OrbitQ to Qeplar**, because another GitHub project already
+  uses the name OrbitQ. Qeplar combines Kepler (orbits) and Q (quantum). Nothing else
+  changes: the physics, numbers and data are the same as 0.8.0.
+  - Distribution: `pip install qeplar`. Import: `import qeplar`. Command: `qeplar`.
+  - Paper source: `paper/qeplar.tex`.
+  - Repository: `github.com/DeekshaSinghBisht/qeplar`. Docs:
+    `deekshasinghbisht.github.io/qeplar`.
+  - Migration: replace `orbitq` with `qeplar` in imports and shell scripts. Entries below this
+    one use the new name, but tags v0.1.0–v0.8.0 were released as OrbitQ.
+
 ## 0.8.0 — 2026-11-30
 
 ### Added
-- **Cloud statistics in the planner** (`orbitq.clouds`):
+- **Cloud statistics in the planner** (`qeplar.clouds`):
   - 10 years (2014–2023) of hourly ERA5 total cloud cover (Hersbach et al. 2020, via the
     Open-Meteo archive) for all 14 built-in stations, in `data/cloud_climatology.json`. For each
     month it stores night-time cover histograms and two-state Markov clear-night transitions.
   - `CloudClimatology` (`clear_probability`, `sample_clear_nights`), `cloud_climatology`,
     `climatology_from_hourly`, `fetch_cloud_climatology` (any site), `night_of`.
   - `plan_campaign(cloud_model="none" | "expected" | "sample")`, `apply_cloud_model`, and
-    `orbitq plan --clouds --seed`. Script: `scripts/fetch_cloud_climatology.py`.
+    `qeplar plan --clouds --seed`. Script: `scripts/fetch_cloud_climatology.py`.
 - **Exact scheduler.**
   - `schedule_contacts(method="auto" | "exact" | "greedy")`: a mixed-integer program with
     interval-graph maximal-clique constraints (tight and exact), solved by SciPy HiGHS.
   - `auto` uses the exact solver for up to 3000 contacts. CLI: `--schedule`.
   - Tested against brute-force enumeration.
-- **Trusted-relay keys**: `trusted_relay_key`, `CampaignPlan.relay_key` and `orbitq plan --relay A,B`.
+- **Trusted-relay keys**: `trusted_relay_key`, `CampaignPlan.relay_key` and `qeplar plan --relay A,B`.
   Satellites act as XOR trusted nodes with an optional on-board key buffer (Liao et al., PRL 2018).
 - **CHSH Bell tests**: `chsh_from_qber`, `presets.werner_visibility_from_fidelity`, `chsh_statistical_error`,
-  `chsh_pass`, `presets.yin_chsh_check` and `orbitq validate bell`. With no fitted parameters,
+  `chsh_pass`, `presets.yin_chsh_check` and `qeplar validate bell`. With no fitted parameters,
   S = 2.334 vs 2.37 ± 0.09 (2017) and 2.574 vs 2.56 ± 0.07 (2020).
-- **Monte Carlo uncertainty** (`orbitq.uncertainty`):
+- **Monte Carlo uncertainty** (`qeplar.uncertainty`):
   - `UncertaintySpec`, `monte_carlo_key` (median, 90 % interval, P(no key), Spearman
     sensitivities), `pass_key_from_arrays`, `lognormal_interval`.
-  - CLI: `orbitq simulate --monte-carlo N --seed S`.
-- **AERONET sky check.** `presets.aeronet_sky_comparison` and `orbitq validate aeronet` compare
+  - CLI: `qeplar simulate --monte-carlo N --seed S`.
+- **AERONET sky check.** `presets.aeronet_sky_comparison` and `qeplar validate aeronet` compare
   the RT sky with 24 GSFC almucantar scans (11 Jun 2019). The data file is reproduced
   byte-for-byte by `scripts/fetch_aeronet_sky.py`.
 - **Surface albedo** for the RT sky: `SkyAtmosphere(surface_albedo=...)`, `vegetation_albedo`.
-- **Uplinks** (`orbitq.links`):
+- **Uplinks** (`qeplar.links`):
   - Long-term turbulent beam spread, `uplink_transmittance`, `simulate_uplink_arrays`.
-  - CLI: `orbitq uplink`, and `orbitq validate uplink` against Ren et al. (Nature 2017):
+  - CLI: `qeplar uplink`, and `qeplar validate uplink` against Ren et al. (Nature 2017):
     52.43 / 40.95 dB vs 52 / 41 dB.
   - New built-in station: Ngari, 5047 m.
 - **Inter-satellite links**: `isl_transmittance`, `isl_geometry` (Earth/atmosphere blockage),
-  `simulate_isl`, `diffraction_limited_divergence_urad`, and `orbitq isl`.
+  `simulate_isl`, `diffraction_limited_divergence_urad`, and `qeplar isl`.
 - **1550 nm**:
   - `extinction_at_wavelength` (Rayleigh λ⁻⁴·⁰⁸ plus aerosol Ångström);
-    `simulate_pass(spectral_extinction=True)` and `orbitq simulate --spectral`.
+    `simulate_pass(spectral_extinction=True)` and `qeplar simulate --spectral`.
   - `DETECTOR_PRESETS` / `detector_preset`: Si SPAD, InGaAs SPAD (gated and free-running), SNSPD.
-- **CV-QKD** (`orbitq.cvqkd`):
+- **CV-QKD** (`qeplar.cvqkd`):
   - GG02 homodyne/heterodyne with trusted detector noise and a symplectic Holevo bound (checked
     numerically): `cv_key_rate`, `holevo_bound`, `mutual_information`, `optimal_modulation`.
   - Fading excess noise (Dequal 2021), `plob_bound`, `cv_pass_key`.
-  - CLI: `orbitq benchmark --protocol cv`.
+  - CLI: `qeplar benchmark --protocol cv`.
 - **Array and DataFrame output**: `simulate_pass_arrays` → `PassArrays` (`to_dict`,
   `to_dataframe`, `to_results`, `from_results`). It is about 8× faster than building Pydantic rows.
-- **Scenario files** (`orbitq.scenario`, `orbitq run`):
+- **Scenario files** (`qeplar.scenario`, `qeplar run`):
   - TOML/YAML/JSON, kinds `simulate`, `uplink`, `plan` and `isl`; paths are relative to the file.
   - Five examples in `examples/scenarios/`. Documented in `docs/scenarios.md`.
 - `walker_from_spec("T/P/F@ALT[:INC]")`.
@@ -69,7 +82,7 @@
 ## 0.7.0 — 2026-11-30
 
 ### Added
-- **Constellation and multi-station campaign planner** (`orbitq.constellation`, `orbitq plan`):
+- **Constellation and multi-station campaign planner** (`qeplar.constellation`, `qeplar plan`):
   - `predict_contacts` finds every pass of every satellite over every station, sharing one SGP4
     ephemeris per satellite. It simulates each pass and computes its key (asymptotic BB84 or decoy,
     or finite-key decoy).
@@ -80,9 +93,9 @@
     `write_contacts_csv` writes the contact list.
   - TLE tools: `parse_tle_catalog`, `load_tle_catalog`, `make_tle` (valid checksums),
     `walker_constellation` (Walker-delta i:t/p/f), `sun_synchronous_inclination_deg`.
-  - The `orbitq plan` CLI takes `--tle` catalogs or `--walker T/P/F@ALT[:INC]`, with `--include-day`,
+  - The `qeplar plan` CLI takes `--tle` catalogs or `--walker T/P/F@ALT[:INC]`, with `--include-day`,
     `--sky-model`, `--setup-time`, `--single-terminal/--multi-terminal` and `--output`.
-- **Sun-angle sky background** (`orbitq.skyradiance`, `simulate_pass(sky_model=...)`, `--sky-model`):
+- **Sun-angle sky background** (`qeplar.skyradiance`, `simulate_pass(sky_model=...)`, `--sky-model`):
   - `cie`: CIE S 011/E:2003 standard clear skies, types 12–15 (`cie_relative_radiance`,
     `cie_sky_background_scale`).
   - `radiative_transfer`: absolute single-scattering sky radiance in a spherical atmosphere with
@@ -95,7 +108,7 @@
   - `detector_live_fraction` (non-paralyzable and paralyzable models);
   - `dead_time_s`, `n_detectors`, `paralyzable` and `afterpulse_prob` arguments on
     `bbm92_parameters`, `bbm92_key_rate` and `bbm92_pass_finite_key`;
-  - `orbitq benchmark --dead-time/--paralyzable/--afterpulse`.
+  - `qeplar benchmark --dead-time/--paralyzable/--afterpulse`.
 - Array APIs: `pass_geometry_array`, `propagation.time_grid`/`satellite_ecef_array`/`topocentric_array`,
   `sun_position_jd`, `moon_position_jd`, `turbulence.encircled_energy_array`,
   `passes.coarse_elevations`/`windows_from_scan`. `fried_parameter_site` accepts arrays.
@@ -124,10 +137,10 @@
   - `bbm92_pass_finite_key(results_a, results_b, ...)` for a whole dual-downlink pass
     (symmetric by default, or with `p_key_basis=` for an asymmetric split);
   - the `BBM92FiniteKeyResult` model.
-- `orbitq benchmark --protocol bbm92 --finite-key` (the option was decoy-only before).
+- `qeplar benchmark --protocol bbm92 --finite-key` (the option was decoy-only before).
 - `presets.YIN_2020_FINITE_KEY` and `presets.yin2020_finite_key_check()`. The finite-key table
-  is now part of `orbitq validate yin2020`. With the published 6,208 sifted events at 4.5 % QBER,
-  OrbitQ gives 375 bits (f_EC = 1, ε = 10⁻⁹) vs 372 published, and 103–293 bits for
+  is now part of `qeplar validate yin2020`. With the published 6,208 sifted events at 4.5 % QBER,
+  Qeplar gives 375 bits (f_EC = 1, ε = 10⁻⁹) vs 372 published, and 103–293 bits for
   f_EC = 1.05–1.1. The zero-key threshold is 5.0–5.4 % vs ≈6.0 %.
 - **Generated API reference**: `scripts/build_api_docs.py` (pdoc, one page per module, search),
   the `docs` extra, a CI `docs` job, and GitHub Pages deployment from `main`. The package
@@ -144,7 +157,7 @@
 
 ### Added
 - **Third real experiment: the Micius entanglement downlinks** (Yin et al., Science 356,
-  1140, 2017; Nature 582, 501, 2020). `orbitq validate yin2020` and these `presets` functions:
+  1140, 2017; Nature 582, 501, 2020). `qeplar validate yin2020` and these `presets` functions:
   `yin2020_single_link_comparison`, `yin2020_two_link_check`, `yin2017_coincidence_check`
   and `yin2020_delingha_passes`.
   - The 12 Delingha nights of ED Fig. 1 are located from Space-Track TLEs.
@@ -157,7 +170,7 @@
   - Predicted coincidence rate: 1.69 Hz vs 1.1 Hz measured (×1.53, out of sample).
   - Fig. 2 two-link trace: 70.1/61.1/72.9 dB vs 71/57/69.5 dB.
   - New built-in stations `delingha`, `nanshan` and `lijiang`; 16 more historical element sets.
-- **Receiver-side turbulence** (`orbitq.turbulence`):
+- **Receiver-side turbulence** (`qeplar.turbulence`):
   - Kolmogorov encircled energy through a field stop: short or long exposure, central
     obscuration, residual tracking jitter (Fried 1966).
   - Single-mode-fibre coupling (Dikmelik & Davidson 2005).
@@ -189,28 +202,28 @@
 
 ### Added
 - **Second real-orbit experiment: SOCRATES/SOTA → NICT Koganei** (Takenaka et al.,
-  Nat. Photon. 11, 502, 2017). `orbitq validate sota` and `presets.sota_2016_comparison`:
+  Nat. Photon. 11, 502, 2017). `qeplar validate sota` and `presets.sota_2016_comparison`:
   - closest approach within 0.1 s of the published 22:59:41.2 JST;
   - minimum range 744.6 km (published 744) and range at the link-budget epoch 802.4 km (802);
   - 10 MHz clock Doppler +89.7 Hz (measured +96.5 Hz, including the oscillator offset)
     and drift −1.91 Hz/s (measured −2.25);
   - Table 1 space loss reproduced to 0.1 dB, with the paper's top-hat convention
-    reported alongside OrbitQ's Gaussian convention.
+    reported alongside Qeplar's Gaussian convention.
   - New built-in station `koganei`.
 - **Micius 23-orbit campaign** (Liao et al. 2017, Extended Data Table 2).
-  `orbitq validate micius-campaign`, `presets.micius_campaign_comparison`,
+  `qeplar validate micius-campaign`, `presets.micius_campaign_comparison`,
   `campaign_summary`, `MICIUS_CAMPAIGN`:
   - 12/23 orbits match a real-TLE night pass, 11 of them to ≤0.30 km and ≤0.03°;
   - out-of-sample peak sifted rates have a median ratio of 1.75 with ×1.44 scatter;
   - the 11 unmatched rows are reported.
-- **Historical orbital elements as package data** (`orbitq/data/historical_tles.json`,
+- **Historical orbital elements as package data** (`qeplar/data/historical_tles.json`,
   `presets.historical_tle`). These are the last Space-Track element sets before each
   event, regenerated by `scripts/fetch_historical_tles.py` from a public mirror.
 - **`clock_doppler(sat, station, t, f)`:** first-order Doppler shift and drift of any
   downlinked tone (clock recovery, RF beacons).
 - **Decoy analysis of measured data:** `decoy_bounds_from_observed` and
   `decoy_key_rate_from_observed`. `presets.micius_measured_key_check` feeds Micius'
-  measured statistics (ED Table 4) through OrbitQ's estimators: 163 k (finite-key)
+  measured statistics (ED Table 4) through Qeplar's estimators: 163 k (finite-key)
   ≤ 300,939 published ≤ 498 k (asymptotic).
 - `micius_2016_comparison(background="measured")` uses the published background yield
   instead of the sky model, which separates background error from optical error.
@@ -230,20 +243,20 @@
 - `decoy_bb84_parameters` now delegates to `decoy_bounds_from_observed`. Its results
   are unchanged.
 - CI lints `scripts/`, `docs/examples/` and `paper/`. The wheel smoke test runs
-  `orbitq validate sota` and `orbitq validate micius`, so a missing package-data
+  `qeplar validate sota` and `qeplar validate micius`, so a missing package-data
   file fails the build.
 
 ## 0.3.0 — 2026-11-30
 
 ### Added
-- **Validation against measured data:** `orbitq validate micius` and
-  `orbitq.presets` (`micius_2016_tle`, `micius_2016_comparison`, ...) re-simulate the
+- **Validation against measured data:** `qeplar validate micius` and
+  `qeplar.presets` (`micius_2016_tle`, `micius_2016_comparison`, ...) re-simulate the
   19 Dec 2016 Micius → Xinglong decoy-BB84 pass (Liao et al., Nature 2017) using
   the published link parameters. With one fitted parameter (extinction, matched to
   the detection total), the sifted rates at 645 km and 1200 km match to 6 % and
   27 %. The unfitted clear-sky default over-predicts by 2.8×. New built-in
   station `xinglong`.
-- **Finite-key decoy BB84** (`orbitq.finite_key`; Lim et al., PRA 89, 022307, 2014):
+- **Finite-key decoy BB84** (`qeplar.finite_key`; Lim et al., PRA 89, 022307, 2014):
   `lim2014_key_length`, `decoy_expected_counts`, `decoy_finite_key`, `pass_finite_key`
   (the whole pass as one block). CLI: `benchmark --protocol decoy --finite-key
   --eps-sec --gate-window`. Reproduces Lim's rate ratio of 1.80 vs 1.75.
@@ -271,7 +284,7 @@
 ## 0.2.0 — 2026-11-30
 
 ### Added
-- `orbitq.passes.find_passes` and the CLI command `orbitq passes`: AOS / TCA / LOS
+- `qeplar.passes.find_passes` and the CLI command `qeplar passes`: AOS / TCA / LOS
   to 0.1 s (bisection + golden section), solar illumination per pass,
   `--dark-only`, CSV output and a ready-to-run `simulate` command line.
 - Decoy-state BB84 with weak coherent pulses (vacuum + weak decoy, GLLP;
@@ -280,7 +293,7 @@
   140.55 km GYS benchmark (140.6 km).
 - BBM92 entanglement-based dual downlink with accidental and multi-pair
   coincidences: `bbm92_parameters`, `bbm92_key_rate`, `join_dual_downlink`.
-- `pass_protocol_stats` and `orbitq benchmark --protocol bb84|decoy|bbm92`
+- `pass_protocol_stats` and `qeplar benchmark --protocol bb84|decoy|bbm92`
   (with `--input-b`, `--mu`, `--nu`, `--intrinsic-error`, `--coincidence-window`).
 - `inject_stim_schedule`: replays the per-step channel noise inside any
   Stim circuit (e.g. QEC memories). It is DEM-identical to Stim's
@@ -307,7 +320,7 @@ Initial release.
 - Quantum mapping: transmittance, background rate, depolarizing
   probability, QBER, BB84 secret-key rate (Shor–Preskill).
 - Exporters: CSV, Qiskit NoiseModel JSON, Stim schedule.
-- CLI: `orbitq simulate / export / benchmark / stations`.
+- CLI: `qeplar simulate / export / benchmark / stations`.
 - Solar position (NOAA/Meeus) and `--weather auto` with a twilight-aware
   sky background; `sun_elevation_deg` CSV column; daylight warning in the CLI.
 - Downlink plane-wave Rytov variance with weak-to-strong scintillation.

@@ -292,7 +292,7 @@
     }
   ],
   "mitigation": false,
-  "orbitq": {
+  "qeplar": {
     "summary_stat": "mean",
     "depolarizing_prob": 0.005516579526659411,
     "n_steps": 40,

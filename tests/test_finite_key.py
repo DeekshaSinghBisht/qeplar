@@ -7,7 +7,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from orbitq.finite_key import (
+from qeplar.finite_key import (
     FiniteKeyResult,
     decoy_expected_counts,
     decoy_finite_key,
@@ -19,7 +19,7 @@ T0 = datetime(2024, 1, 1, 15, 7, tzinfo=timezone.utc)
 
 # Lim et al. evaluation model (fibre, Sec. IV of the paper)
 PDC, PAP, EBOB, EMIS = 6e-7, 4e-2, 0.1, 5e-3
-# Parameters optimised by orbitq for n_X = 1e4 at 115 km (q_x, p1, p2/(1-p1), mu1, mu2)
+# Parameters optimised by qeplar for n_X = 1e4 at 115 km (q_x, p1, p2/(1-p1), mu1, mu2)
 LIM_OPT = (0.3028, 0.0388, 0.5336, 0.4839, 0.1)
 
 
@@ -135,7 +135,7 @@ class TestExpectedCounts:
 
 class TestPassFiniteKey:
     def test_simulated_pass(self, iss_tle, matera_station):
-        from orbitq import simulate_pass
+        from qeplar import simulate_pass
 
         res = simulate_pass(iss_tle, matera_station, start_time_utc=T0,
                             duration_s=600, step_s=5, min_elevation_deg=10)
@@ -148,7 +148,7 @@ class TestPassFiniteKey:
             pass_finite_key([])
 
     def test_short_pass_smaller_than_long_pass(self, iss_tle, matera_station):
-        from orbitq import simulate_pass
+        from qeplar import simulate_pass
 
         res = simulate_pass(iss_tle, matera_station, start_time_utc=T0,
                             duration_s=600, step_s=5, min_elevation_deg=10)

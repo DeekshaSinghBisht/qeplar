@@ -1,7 +1,7 @@
 name: Release to PyPI
 
 # Publishes when a GitHub release is published (tag e.g. v0.1.0).
-# Uses PyPI Trusted Publishing — configure the "orbitq" project on PyPI
+# Uses PyPI Trusted Publishing — configure the "qeplar" project on PyPI
 # to trust this repository/workflow; no API token is needed.
 on:
   release:

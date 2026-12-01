@@ -1,6 +1,6 @@
 """Turbulence effects on the *receiver* side of a downlink, plus beam wander.
 
-The Beer–Lambert and geometric terms in :mod:`orbitq.atmosphere` describe
+The Beer–Lambert and geometric terms in :mod:`qeplar.atmosphere` describe
 how much light reaches the telescope pupil. Turbulence also changes what
 happens *after* the pupil:
 
@@ -35,7 +35,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from orbitq.atmosphere import _trapezoid
+from qeplar.atmosphere import _trapezoid
 
 __all__ = [
     "beam_wander_downlink_m2",
@@ -79,7 +79,7 @@ def fried_parameter_site(
     ``r0 = [0.423 k² sec ζ ∫_{h_s}^{∞} Cn²(h) dh]^{-3/5}``. Here the
     Hufnagel–Valley free-atmosphere terms use altitude above sea level, and
     the surface layer uses height above the site. With ``station_altitude_m=0``
-    this equals :func:`orbitq.atmosphere.fried_parameter`. Accepts an
+    this equals :func:`qeplar.atmosphere.fried_parameter`. Accepts an
     array of elevations (returns 0 at or below the horizon).
     """
     if np.ndim(elevation_deg) == 0:
@@ -163,7 +163,7 @@ def beam_wander_downlink_m2(
 
     For a LEO downlink ``W`` is several metres, so ``<r_c²>^{1/2}`` is only
     millimetres to centimetres. That is negligible against the beam, and is
-    why OrbitQ omits it from downlink link budgets.
+    why Qeplar omits it from downlink link budgets.
     """
     if elevation_deg <= 0.0:
         return 0.0

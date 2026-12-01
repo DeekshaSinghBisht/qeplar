@@ -19,7 +19,7 @@ from typing import Any
 
 import numpy as np
 
-from orbitq.models import BACKGROUND_SCALE, WeatherProfile
+from qeplar.models import BACKGROUND_SCALE, WeatherProfile
 
 # Reference background photon rate (Hz) for a 1 m telescope,
 # 50 µrad FOV, 1 nm filter, clear night. Scaled by aperture area,
@@ -53,7 +53,7 @@ def background_photon_rate(
 
     ``background_scale`` overrides the weather illumination factor —
     used with :attr:`WeatherProfile.AUTO` to apply the sun-dependent
-    value from :func:`orbitq.solar.sky_background_scale`.
+    value from :func:`qeplar.solar.sky_background_scale`.
     """
     scale = BACKGROUND_SCALE[weather] if background_scale is None else float(background_scale)
     if scale < 0:

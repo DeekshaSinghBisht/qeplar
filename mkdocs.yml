@@ -1,10 +1,10 @@
-site_name: OrbitQ
+site_name: Qeplar
 site_description: Space-quantum channel simulation — from TLE orbital data to quantum noise models
-site_url: https://orbitq.github.io/orbitq/
-repo_url: https://github.com/orbitq/orbitq
-repo_name: orbitq/orbitq
+site_url: https://deekshasinghbisht.github.io/qeplar/
+repo_url: https://github.com/DeekshaSinghBisht/qeplar
+repo_name: DeekshaSinghBisht/qeplar
 edit_uri: edit/main/docs/
-copyright: OrbitQ contributors · MIT licence
+copyright: Qeplar contributors · MIT licence
 
 docs_dir: docs
 # Notebooks, the generated API reference and badges are copied as static files;
@@ -40,8 +40,8 @@ nav:
   - Command line: cli.md
   - Validation: validation.md
   - Physics and references: physics.md
-  - API reference: https://orbitq.github.io/orbitq/api/
-  - Changelog: https://github.com/orbitq/orbitq/blob/main/CHANGELOG.md
+  - API reference: https://deekshasinghbisht.github.io/qeplar/api/
+  - Changelog: https://github.com/DeekshaSinghBisht/qeplar/blob/main/CHANGELOG.md
 
 validation:
   nav:

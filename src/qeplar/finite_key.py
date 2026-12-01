@@ -404,7 +404,7 @@ def bbm92_pass_finite_key(
 ) -> BBM92FiniteKeyResult:
     """Finite-key length of a simulated dual-downlink pass processed as one block.
 
-    Coincidences per step come from :func:`orbitq.channel.bbm92_parameters`
+    Coincidences per step come from :func:`qeplar.channel.bbm92_parameters`
     (true plus accidental, with each station's own transmittance and background).
     Half of them have compatible bases (passive 50:50 basis choice).
 
@@ -415,11 +415,11 @@ def bbm92_pass_finite_key(
       is disclosed test data; see :func:`bbm92_finite_key_length`.
 
     Detector dead time, saturation and afterpulsing are passed on to
-    :func:`orbitq.channel.bbm92_parameters`.
+    :func:`qeplar.channel.bbm92_parameters`.
 
     Simulate both stations with the same start time and step.
     """
-    from orbitq.channel import bbm92_parameters, join_dual_downlink
+    from qeplar.channel import bbm92_parameters, join_dual_downlink
 
     if p_key_basis is not None and not 0.0 < p_key_basis < 1.0:
         raise ValueError("p_key_basis must be in (0, 1)")

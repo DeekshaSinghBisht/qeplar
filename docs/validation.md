@@ -1,8 +1,8 @@
 # Validation
 
-OrbitQ is checked against **six published experiments and one public data
+Qeplar is checked against **six published experiments and one public data
 set**, using the satellites' real orbits: the last Space-Track element set
-published before each event, bundled in `orbitq/data/historical_tles.json`.
+published before each event, bundled in `qeplar/data/historical_tles.json`.
 No orbit is fitted. Each check is one command and is also a test in the suite,
 so a change that breaks agreement fails CI.
 
@@ -45,7 +45,7 @@ included. Accidental coincidences alone would allow $S \approx 2.7$.
 ## Uplink (v0.8)
 
 Ren et al. measured 41–52 dB of loss for the uplink from Ngari (5047 m) to
-Micius at 780 nm. OrbitQ takes their 130 mm transmitter's locally measured
+Micius at 780 nm. Qeplar takes their 130 mm transmitter's locally measured
 14 µrad divergence, 3 µrad pointing jitter, the 0.3 m satellite receiver and
 their 9 dB antenna, coupling and detection loss. It adds Hufnagel–Valley
 turbulence at the site altitude, which gives a short-term beam spread (Yura

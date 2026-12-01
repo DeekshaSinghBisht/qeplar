@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from orbitq import (
+from qeplar import (
     SimulationConfig,
     WeatherProfile,
     aperture_averaging_factor,
@@ -165,7 +165,7 @@ class TestConfigWiring:
             assert y.transmittance_eta == pytest.approx(0.5 * x.transmittance_eta, rel=1e-9)
 
     def test_moon_raises_auto_background(self):
-        from orbitq.presets import micius_2016_station, micius_2016_tle
+        from qeplar.presets import micius_2016_station, micius_2016_tle
 
         kw = {"start_time_utc": datetime(2016, 12, 19, 16, 52, tzinfo=timezone.utc), "duration_s": 60,
                   "step_s": 30, "weather": WeatherProfile.AUTO, "min_elevation_deg": 0}
