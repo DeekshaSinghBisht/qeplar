@@ -1,7 +1,7 @@
 # Tutorial: from one pass to a cloud-aware constellation
 
 This walk-through uses the Python API. Every number shown was produced by the
-code on this page with Qeplar 0.8.1. The [notebooks](#notebooks) cover each
+code on this page with Qeplar 0.8.2. The [notebooks](#notebooks) cover each
 topic in more depth.
 
 ```python

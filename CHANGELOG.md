@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.2 — 2026-12-01
+
+### Changed
+- **Author:** Deeksha Singh Bisht is now named as the author in `CITATION.cff`, the `pyproject.toml`
+  metadata, the paper (`paper/qeplar.tex`, `paper/qeplar.pdf`) and the JOSS draft
+  (`paper/paper.md`). These replace "Qeplar Contributors". There are no code changes.
+
 ## 0.8.1 — 2026-11-30
 
 ### Changed

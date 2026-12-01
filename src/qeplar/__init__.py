@@ -211,7 +211,7 @@ from qeplar.uncertainty import (
     pass_key_from_arrays,
 )
 
-__version__ = "0.8.1"
+__version__ = "0.8.2"
 __all__ = [
     "DETECTOR_PRESETS",
     "MICIUS_2016",

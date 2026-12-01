@@ -7,12 +7,12 @@ tags:
   - astrodynamics
   - free-space optics
 authors:
-  - name: Qeplar Contributors
+  - name: Deeksha Singh Bisht
     affiliation: 1
 affiliations:
   - name: Independent
     index: 1
-date: 30 November 2026
+date: 1 December 2026
 bibliography: paper.bib
 ---
 

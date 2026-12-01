@@ -8,9 +8,10 @@ abstract: >-
   CSV time series, Qiskit Aer noise models and Stim noise schedules.
 type: software
 authors:
-  - name: "Qeplar Contributors"
-version: 0.8.1
-date-released: "2026-11-30"
+  - given-names: "Deeksha Singh"
+    family-names: "Bisht"
+version: 0.8.2
+date-released: "2026-12-01"
 license: MIT
 repository-code: "https://github.com/DeekshaSinghBisht/qeplar"
 keywords:
