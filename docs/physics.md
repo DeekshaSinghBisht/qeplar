@@ -804,6 +804,170 @@ Taken together, the model's uncertainty for an *individual* entanglement
 experiment is about ±2.5 dB in two-link loss. Near the finite-key
 threshold, that alone decides whether a key exists.
 
+## 22. Sun-angle sky background: CIE standard skies and radiative transfer (v0.7)
+
+Up to v0.6 the `AUTO` background depended on the solar elevation only
+(§6b). In daylight, though, the sky toward a satellite 20° from the sun is
+an order of magnitude brighter than the sky opposite it, and the horizon
+is brighter than the zenith. `simulate_pass(..., weather=AUTO, sky_model=...)`
+now offers two direction-dependent models (`orbitq.skyradiance`):
+
+**CIE standard general sky** (`sky_model="cie"`). CIE S 011/E:2003 [29, 30]
+gives the radiance relative to the zenith as
+
+$$\frac{L(Z,\chi)}{L_z}=\frac{f(\chi)\,\varphi(Z)}{f(Z_\odot)\,\varphi(0)},\quad
+\varphi(Z)=1+a\,e^{b/\cos Z},\quad f(\chi)=1+c\,[e^{d\chi}-e^{d\pi/2}]+e\cos^2\chi ,$$
+
+where *Z* is the view zenith angle, *Z*☉ the solar zenith angle and χ the
+angle between the line of sight and the sun. OrbitQ ships the clear-sky
+types 12–15. Type 12 (default) is *a, b, c, d, e* = −1, −0.32, 10, −3, 0.45.
+The absolute level stays the elevation curve of §6b, read as the zenith
+value. The angular factor fades out over civil twilight (0° → −6°), so
+night values are unchanged.
+
+**Radiative transfer** (`sky_model="radiative_transfer"`). This computes the
+absolute spectral radiance from first principles:
+
+$$L_\lambda(\hat u)=F_\lambda\int_0^{s_{\rm top}}\Big[\beta_R(h)\,P_R(\Theta)+\varpi_a\beta_a(h)\,P_{HG}(\Theta)\Big]
+\,T_\odot(\mathbf p)\,T_{\rm los}(s)\,V(\mathbf p)\,\mathrm ds\;\times(1+\tau_s),$$
+
+with these ingredients:
+- **Solar spectrum.** *F*λ is the extraterrestrial irradiance (5772 K blackbody scaled to 1361 W m⁻²;
+  1.12 W m⁻² nm⁻¹ at 810 nm).
+- **Molecules.** Rayleigh optical depth from Hansen & Travis [31] (0.020 at 810 nm), with an
+  8 km scale height and the phase function *P_R* = 3(1+cos²Θ)/16π.
+- **Aerosols.** Ångström law [33] with τ_a(550) = 0.1 and α = 1.3 by default, a 1.2 km scale
+  height, single-scattering albedo 0.9 and a Henyey–Greenstein phase function with *g* = 0.7 [32].
+- **Geometry.** A spherical-shell atmosphere. *T*☉ is integrated numerically along each solar ray,
+  so grazing rays are handled. *V* = 0 inside the Earth's geometric shadow, so twilight
+  follows from geometry with no fitted anchors.
+- **Multiple scattering.** A first-order correction 1 + τ_s (τ_s is the vertical scattering
+  optical depth) [34].
+
+This is the single-scattering solution of the radiative-transfer equation.
+It is accurate for clear near-IR skies, where τ_s ≲ 0.2. Turbid or cloudy
+skies need DISORT or libRadtran.
+
+Checks (tests in `tests/test_skyradiance.py`):
+
+| Check | Result |
+|---|---|
+| Optically thin Rayleigh limit vs the analytic *F P(Θ) τ* | agrees to 0.06 % |
+| Zenith radiance, sun at 30°, 810 nm | 5.0 mW m⁻² sr⁻¹ nm⁻¹ (scale 1.7×10⁴; the §6 anchor is 3×10⁴) |
+| Sun-angle contrast (view 30°, sun 25°) | 10–20× brighter toward the sun than away from it |
+| Zenith radiance, sun 0° → −6° (Earth shadow only) | falls ×130 |
+
+Below about −6° single scattering falls off faster than the observed
+twilight sky, which is dominated by multiple scattering from the sunlit
+horizon [35, 36]. OrbitQ therefore uses the larger of the RT value and the
+empirical twilight curve of §6b below the horizon (`twilight_floor=True`).
+This floor fades out linearly between 0° and +5° solar elevation, so the
+background is continuous at sunrise and sunset. Moonlight (§14) is added
+in every model.
+
+Example: the ISS daylight pass over Matera (2024-01-01 15:07 UTC, sun at
++2° to +4°) with a 10 µrad / 0.1 nm daylight receiver. The background
+spans 4.4–5.0×10⁴ Hz with the uniform model, 4.6×10⁴–1.8×10⁵ Hz with CIE
+and 2.1×10⁴–1.3×10⁵ Hz with RT. The decoy key is 5.9, 4.9 and 10.6 Mbit
+respectively. The direction matters by a factor of about 2 even with the
+sun this low.
+
+## 23. Detector dead time, saturation and afterpulsing (v0.7)
+
+Each station of a passive BB84/BBM92 analyser has *n* = 4 detectors.
+With incident rate *R* (signal plus background), each detector sees
+*r* = *R*/*n*. The registered fraction follows the standard counter models
+[37, 38]:
+
+* non-paralyzable (active quenching, time tagger): ε = 1/(1 + *r*τ). The
+  registered rate saturates at *n*/τ.
+* paralyzable (passive quenching): ε = exp(−*r*τ). The registered rate peaks
+  at *r* = 1/τ and then falls (blinding).
+
+In `bbm92_parameters(..., dead_time_s, n_detectors, paralyzable,
+afterpulse_prob)` the true coincidences become ε_A ε_B *C* and the singles
+ε_X *S_X*. The accidentals are built from the registered singles, so they
+scale the same way: dead time leaves the QBER unchanged and lowers the
+rate. Afterpulses (probability *p_ap* per registered click) are
+uncorrelated with the partner station, so they multiply the singles by
+1 + *p_ap* and raise the accidentals and the QBER. The same arguments go
+to `bbm92_key_rate`, `bbm92_pass_finite_key` and `orbitq benchmark
+--protocol bbm92 --dead-time NS --paralyzable --afterpulse P`.
+
+Example: η_A = η_B = 10⁻², a 0.5 ns coincidence window and 1 kHz background.
+
+| Detectors | Optimal pair rate | Peak key (b/s) | Live fraction |
+|---|---|---|---|
+| ideal | 2.4×10⁸ Hz | 4.9×10³ | 1 |
+| Si SPAD, τ = 50 ns | 2.3×10⁸ Hz | 4.7×10³ | 0.97 |
+| τ = 1 µs, non-paralyzable | 1.4×10⁸ Hz | 2.3×10³ | 0.74 |
+| InGaAs, τ = 10 µs, non-paralyzable | 3.2×10⁷ Hz | 430 | 0.55 |
+| InGaAs, τ = 10 µs, paralyzable | 1.9×10⁷ Hz | 335 | 0.63 |
+
+Fast silicon detectors barely matter for satellite links, whose loss keeps
+the count rates low. Gated or long-dead-time detectors (1550 nm InGaAs)
+cut the optimal source brightness by an order of magnitude. In daylight,
+a 50 ns detector is 89 % live at 10⁷ Hz of background and 44 % at 10⁸ Hz.
+
+## 24. Constellation and multi-station campaign planning (v0.7)
+
+`orbitq.constellation` plans a campaign for many satellites, many stations
+and many days.
+
+1. **Contacts.** Each satellite is propagated once on a 30 s grid with a
+   single SGP4 array call. The Earth-fixed ephemeris is shared by all
+   stations, and rise and set times are refined as in §9. Every pass is
+   simulated (§1–§14) and gets its asymptotic decoy or BB84 key, or its
+   finite-key length (§15) with the pass as one block. `dark_only=True`
+   keeps passes with the sun below −12° throughout.
+2. **Scheduling.** A station tracks one satellite at a time and needs
+   `setup_time_s` (default 60 s) between contacts. If each satellite can
+   serve several stations at once, the problem splits per station into
+   **weighted interval scheduling**. Dynamic programming solves it exactly in
+   O(*n* log *n*) [40], and the tests check it against brute force. With
+   `satellite_exclusive=True` (one optical terminal per satellite) the
+   problem couples stations, so it is NP-hard in general. OrbitQ then uses
+   the greedy highest-key-first rule.
+3. **Accumulation.** It reports key per UTC day per station or satellite,
+   totals, and the cumulative key.
+
+`walker_constellation(t, p, f, i, h, epoch)` generates Walker-delta
+constellations [39] as synthetic TLEs with valid checksums.
+`sun_synchronous_inclination_deg(h)` gives the J2 sun-synchronous
+inclination (97.40° at 500 km) [41].
+
+Example (`orbitq plan --walker 6/3/1@500 --stations
+matera,graz,xinglong,bhubaneswar --days 3`, from 2025-03-10 12:00 UTC):
+the 6 satellites have 78 dark contacts at ≥ 20°, of which 60 are
+scheduled, for 5.4×10⁸ bits of asymptotic decoy key. Allowing several
+terminals per satellite raises this to 7.1×10⁸ bits. Matera and Graz
+(570 km apart) share most passes, so a single terminal forces the choice.
+The whole plan takes 0.7 s.
+
+## 25. Vectorised engine and performance (v0.7)
+
+`simulate_pass` now evaluates every time step at once:
+- SGP4 runs as a single `Satrec.sgp4_array` call;
+- the GMST rotation, the ENU projection, the atmosphere, the sun and moon
+  ephemerides and the sky background are array expressions;
+- the field-stop encircled energy shares one frequency grid across all
+  steps;
+- the Hufnagel–Valley moments are cached.
+
+Outputs match v0.6 to < 10⁻⁷ relative. The only difference is that time is
+handled as a single floating-point Julian-date array.
+
+| 1 h at 1 s (3,601 steps) | v0.6 | v0.7 | speed-up |
+|---|---|---|---|
+| clear night | 0.85 s | 0.031 s | 27× |
+| clear night, field-stop coupling | 1.39 s | 0.053 s | 26× |
+| `AUTO` (sun, moon) | 0.95 s | 0.034 s | 28× |
+| `AUTO`, field-stop coupling | 1.55 s | 0.067 s | 23× |
+| `find_passes`, 3 days | 0.53 s | 0.07 s | 8× |
+
+What remains is mostly building the Pydantic `PassResult` rows. The test
+suite runs in 13 s with 545 tests, against 33 s with 477 tests in v0.6.
+
 ## References
 
 [1] D. S. Vallado, *Fundamentals of Astrodynamics and Applications*,
@@ -914,3 +1078,44 @@ doi:10.1038/nphoton.2017.107
 
 [28] M. Tomamichel, C. C. W. Lim, N. Gisin & R. Renner, "Tight finite-key
      analysis for quantum cryptography," *Nat. Commun.* **3**, 634 (2012).
+
+[29] CIE S 011/E:2003 (ISO 15469:2004), *Spatial distribution of daylight —
+     CIE standard general sky*, Commission Internationale de l'Éclairage,
+     Vienna (2003).
+
+[30] S. Darula & R. Kittler, "CIE general sky standard defining luminance
+     distributions," *Proc. eSim 2002*, Montréal (2002).
+
+[31] J. E. Hansen & L. D. Travis, "Light scattering in planetary
+     atmospheres," *Space Sci. Rev.* **16**, 527–610 (1974).
+
+[32] L. G. Henyey & J. L. Greenstein, "Diffuse radiation in the Galaxy,"
+     *Astrophys. J.* **93**, 70–83 (1941).
+
+[33] A. Ångström, "The parameters of atmospheric turbidity," *Tellus* **16**,
+     64–75 (1964).
+
+[34] K. N. Liou, *An Introduction to Atmospheric Radiation*, 2nd ed.,
+     Academic Press (2002).
+
+[35] G. V. Rozenberg, *Twilight: A Study in Atmospheric Optics*, Plenum
+     Press, New York (1966).
+
+[36] O. S. Ugolnikov, "Twilight sky photometry and polarimetry: the problem
+     of multiple scattering at the twilight time," *Cosmic Research* **37**,
+     159–166 (1999).
+
+[37] G. F. Knoll, *Radiation Detection and Measurement*, 4th ed., Wiley
+     (2010), ch. 4 (dead-time models).
+
+[38] J. W. Müller, "Dead-time problems," *Nucl. Instrum. Methods* **112**,
+     47–57 (1973).
+
+[39] J. G. Walker, "Satellite constellations," *J. Br. Interplanet. Soc.*
+     **37**, 559–571 (1984).
+
+[40] J. Kleinberg & É. Tardos, *Algorithm Design*, Addison-Wesley (2006),
+     §6.1 (weighted interval scheduling).
+
+[41] D. A. Vallado, *Fundamentals of Astrodynamics and Applications*, 4th
+     ed., Microcosm Press (2013).

@@ -58,25 +58,55 @@ def _gmst_rad(jd: float) -> float:
     return math.radians(gmst_deg % 360.0)
 
 
-def sun_ra_dec(dt: datetime) -> tuple[float, float]:
-    """Apparent solar right ascension and declination (radians)."""
-    jd = _julian_date(dt)
-    t = (jd - 2451545.0) / 36525.0
+def _sun_ra_dec_jd(jd: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Apparent solar right ascension and declination (radians) for Julian dates ``jd``."""
+    t = (np.asarray(jd, dtype=float) - 2451545.0) / 36525.0
     l0 = (280.46646 + t * (36000.76983 + 0.0003032 * t)) % 360.0
-    m = math.radians(357.52911 + t * (35999.05029 - 0.0001537 * t))
+    m = np.radians(357.52911 + t * (35999.05029 - 0.0001537 * t))
     c = (
-        math.sin(m) * (1.914602 - t * (0.004817 + 0.000014 * t))
-        + math.sin(2 * m) * (0.019993 - 0.000101 * t)
-        + math.sin(3 * m) * 0.000289
+        np.sin(m) * (1.914602 - t * (0.004817 + 0.000014 * t))
+        + np.sin(2 * m) * (0.019993 - 0.000101 * t)
+        + np.sin(3 * m) * 0.000289
     )
     true_long = l0 + c
-    omega = math.radians(125.04 - 1934.136 * t)
-    lam = math.radians(true_long - 0.00569 - 0.00478 * math.sin(omega))
+    omega = np.radians(125.04 - 1934.136 * t)
+    lam = np.radians(true_long - 0.00569 - 0.00478 * np.sin(omega))
     eps0 = 23.0 + (26.0 + (21.448 - t * (46.815 + t * (0.00059 - t * 0.001813))) / 60.0) / 60.0
-    eps = math.radians(eps0 + 0.00256 * math.cos(omega))
-    ra = math.atan2(math.cos(eps) * math.sin(lam), math.cos(lam))
-    dec = math.asin(math.sin(eps) * math.sin(lam))
+    eps = np.radians(eps0 + 0.00256 * np.cos(omega))
+    ra = np.arctan2(np.cos(eps) * np.sin(lam), np.cos(lam))
+    dec = np.arcsin(np.sin(eps) * np.sin(lam))
     return ra, dec
+
+
+def _gmst_rad_array(jd: np.ndarray) -> np.ndarray:
+    t = (jd - 2451545.0) / 36525.0
+    gmst_deg = 280.46061837 + 360.98564736629 * (jd - 2451545.0) + 0.000387933 * t * t - t**3 / 38710000.0
+    return np.radians(gmst_deg % 360.0)
+
+
+def sun_position_jd(
+    jd: np.ndarray | float, latitude_deg: float, longitude_deg: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """Geometric solar elevation and azimuth (deg, azimuth from north, eastward) for Julian dates.
+
+    Vectorised form of :func:`sun_elevation_deg` (same algorithm); ``jd`` is
+    a UTC Julian date (``unix_seconds / 86400 + 2440587.5``).
+    """
+    jd = np.asarray(jd, dtype=float)
+    ra, dec = _sun_ra_dec_jd(jd)
+    ha = _gmst_rad_array(jd) + math.radians(longitude_deg) - ra
+    lat = math.radians(latitude_deg)
+    sin_el = np.sin(lat) * np.sin(dec) + np.cos(lat) * np.cos(dec) * np.cos(ha)
+    el = np.degrees(np.arcsin(np.clip(sin_el, -1.0, 1.0)))
+    az = np.degrees(np.arctan2(-np.cos(dec) * np.sin(ha),
+                               np.sin(dec) * np.cos(lat) - np.cos(dec) * np.sin(lat) * np.cos(ha))) % 360.0
+    return el, az
+
+
+def sun_ra_dec(dt: datetime) -> tuple[float, float]:
+    """Apparent solar right ascension and declination (radians)."""
+    ra, dec = _sun_ra_dec_jd(np.asarray(_julian_date(dt)))
+    return float(ra), float(dec)
 
 
 def sun_elevation_deg(dt: datetime, latitude_deg: float, longitude_deg: float) -> float:
@@ -89,12 +119,12 @@ def sun_elevation_deg(dt: datetime, latitude_deg: float, longitude_deg: float) -
     latitude_deg, longitude_deg:
         Geodetic latitude / longitude (east positive).
     """
-    ra, dec = sun_ra_dec(dt)
-    lst = _gmst_rad(_julian_date(dt)) + math.radians(longitude_deg)
-    ha = lst - ra
-    lat = math.radians(latitude_deg)
-    sin_el = math.sin(lat) * math.sin(dec) + math.cos(lat) * math.cos(dec) * math.cos(ha)
-    return math.degrees(math.asin(max(-1.0, min(1.0, sin_el))))
+    return float(sun_position_jd(_julian_date(dt), latitude_deg, longitude_deg)[0])
+
+
+def sun_azimuth_deg(dt: datetime, latitude_deg: float, longitude_deg: float) -> float:
+    """Solar azimuth (deg from north, eastward) seen from a ground location."""
+    return float(sun_position_jd(_julian_date(dt), latitude_deg, longitude_deg)[1])
 
 
 def illumination_class(sun_elevation: float) -> str:
@@ -132,6 +162,52 @@ def sky_background_scale(sun_elevation: float | np.ndarray) -> float | np.ndarra
 
 
 
+def moon_position_jd(jd: np.ndarray | float, latitude_deg: float, longitude_deg: float) -> dict[str, np.ndarray]:
+    """Vectorised :func:`moon_position` for UTC Julian dates (same algorithm, array outputs)."""
+    jd = np.asarray(jd, dtype=float)
+    t = (jd - 2451545.0) / 36525.0
+
+    def sd(a: np.ndarray) -> np.ndarray:
+        return np.sin(np.radians(a))
+
+    def cd(a: np.ndarray) -> np.ndarray:
+        return np.cos(np.radians(a))
+
+    lam = (218.32 + 481267.881 * t
+           + 6.29 * sd(135.0 + 477198.87 * t) - 1.27 * sd(259.3 - 413335.36 * t)
+           + 0.66 * sd(235.7 + 890534.22 * t) + 0.21 * sd(269.9 + 954397.74 * t)
+           - 0.19 * sd(357.5 + 35999.05 * t) - 0.11 * sd(186.5 + 966404.03 * t))
+    beta = (5.13 * sd(93.3 + 483202.02 * t) + 0.28 * sd(228.2 + 960400.89 * t)
+            - 0.28 * sd(318.3 + 6003.15 * t) - 0.17 * sd(217.6 - 407332.21 * t))
+    parallax = (0.9508 + 0.0518 * cd(135.0 + 477198.87 * t) + 0.0095 * cd(259.3 - 413335.36 * t)
+                + 0.0078 * cd(235.7 + 890534.22 * t) + 0.0028 * cd(269.9 + 954397.74 * t))
+    eps = np.radians(23.439291 - 0.0130042 * t)
+    lam_r, beta_r = np.radians(lam % 360.0), np.radians(beta)
+    ra = np.arctan2(np.sin(lam_r) * np.cos(eps) - np.tan(beta_r) * np.sin(eps), np.cos(lam_r))
+    dec = np.arcsin(np.sin(beta_r) * np.cos(eps) + np.cos(beta_r) * np.sin(eps) * np.sin(lam_r))
+
+    lat = math.radians(latitude_deg)
+    ha = _gmst_rad_array(jd) + math.radians(longitude_deg) - ra
+    sin_el = np.sin(lat) * np.sin(dec) + np.cos(lat) * np.cos(dec) * np.cos(ha)
+    el_geo = np.arcsin(np.clip(sin_el, -1.0, 1.0))
+    az = np.arctan2(-np.cos(dec) * np.sin(ha),
+                    np.sin(dec) * np.cos(lat) - np.cos(dec) * np.sin(lat) * np.cos(ha))
+    # Topocentric parallax in altitude: el_topo = el_geo - asin(sin π cos el_geo)
+    el_topo = el_geo - np.arcsin(np.sin(np.radians(parallax)) * np.cos(el_geo))
+
+    # Phase angle from the Sun–Moon elongation ψ (Earth–Sun distance ≫ Earth–Moon)
+    ra_s, dec_s = _sun_ra_dec_jd(jd)
+    cos_psi = np.sin(dec_s) * np.sin(dec) + np.cos(dec_s) * np.cos(dec) * np.cos(ra_s - ra)
+    psi = np.arccos(np.clip(cos_psi, -1.0, 1.0))
+    phase_angle = np.pi - psi
+    return {
+        "elevation_deg": np.degrees(el_topo),
+        "azimuth_deg": np.degrees(az) % 360.0,
+        "phase_angle_deg": np.degrees(phase_angle),
+        "illuminated_fraction": 0.5 * (1.0 + np.cos(phase_angle)),
+    }
+
+
 def moon_position(dt: datetime, latitude_deg: float, longitude_deg: float) -> dict[str, float]:
     """Topocentric lunar elevation/azimuth and phase.
 
@@ -148,71 +224,36 @@ def moon_position(dt: datetime, latitude_deg: float, longitude_deg: float) -> di
         ``phase_angle_deg`` (0 = full, 180 = new) and
         ``illuminated_fraction`` (0–1).
     """
-    jd = _julian_date(dt)
-    t = (jd - 2451545.0) / 36525.0
-
-    def sd(a: float) -> float:
-        return math.sin(math.radians(a))
-
-    def cd(a: float) -> float:
-        return math.cos(math.radians(a))
-
-    lam = (218.32 + 481267.881 * t
-           + 6.29 * sd(135.0 + 477198.87 * t) - 1.27 * sd(259.3 - 413335.36 * t)
-           + 0.66 * sd(235.7 + 890534.22 * t) + 0.21 * sd(269.9 + 954397.74 * t)
-           - 0.19 * sd(357.5 + 35999.05 * t) - 0.11 * sd(186.5 + 966404.03 * t))
-    beta = (5.13 * sd(93.3 + 483202.02 * t) + 0.28 * sd(228.2 + 960400.89 * t)
-            - 0.28 * sd(318.3 + 6003.15 * t) - 0.17 * sd(217.6 - 407332.21 * t))
-    parallax = (0.9508 + 0.0518 * cd(135.0 + 477198.87 * t) + 0.0095 * cd(259.3 - 413335.36 * t)
-                + 0.0078 * cd(235.7 + 890534.22 * t) + 0.0028 * cd(269.9 + 954397.74 * t))
-    eps = math.radians(23.439291 - 0.0130042 * t)
-    lam_r, beta_r = math.radians(lam % 360.0), math.radians(beta)
-    ra = math.atan2(math.sin(lam_r) * math.cos(eps) - math.tan(beta_r) * math.sin(eps), math.cos(lam_r))
-    dec = math.asin(math.sin(beta_r) * math.cos(eps) + math.cos(beta_r) * math.sin(eps) * math.sin(lam_r))
-
-    lat = math.radians(latitude_deg)
-    ha = _gmst_rad(jd) + math.radians(longitude_deg) - ra
-    sin_el = math.sin(lat) * math.sin(dec) + math.cos(lat) * math.cos(dec) * math.cos(ha)
-    el_geo = math.asin(max(-1.0, min(1.0, sin_el)))
-    az = math.atan2(-math.cos(dec) * math.sin(ha),
-                    math.sin(dec) * math.cos(lat) - math.cos(dec) * math.sin(lat) * math.cos(ha))
-    # Topocentric parallax in altitude: el_topo = el_geo - asin(sin π cos el_geo)
-    el_topo = el_geo - math.asin(math.sin(math.radians(parallax)) * math.cos(el_geo))
-
-    # Phase angle from the Sun–Moon elongation ψ (Earth–Sun distance ≫ Earth–Moon)
-    ra_s, dec_s = sun_ra_dec(dt)
-    cos_psi = math.sin(dec_s) * math.sin(dec) + math.cos(dec_s) * math.cos(dec) * math.cos(ra_s - ra)
-    psi = math.acos(max(-1.0, min(1.0, cos_psi)))
-    phase_angle = math.pi - psi
-    return {
-        "elevation_deg": math.degrees(el_topo),
-        "azimuth_deg": math.degrees(az) % 360.0,
-        "phase_angle_deg": math.degrees(phase_angle),
-        "illuminated_fraction": 0.5 * (1.0 + math.cos(phase_angle)),
-    }
+    m = moon_position_jd(_julian_date(dt), latitude_deg, longitude_deg)
+    return {k: float(v) for k, v in m.items()}
 
 
-def _ks_airmass(zenith_deg: float) -> float:
+def _ks_airmass(zenith_deg: float | np.ndarray) -> float | np.ndarray:
     """Krisciunas & Schaefer (1991) eq. 3 airmass ``(1 − 0.96 sin²Z)^(-1/2)``."""
-    return (1.0 - 0.96 * math.sin(math.radians(min(max(zenith_deg, 0.0), 90.0))) ** 2) ** -0.5
+    z = np.radians(np.clip(zenith_deg, 0.0, 90.0))
+    out = (1.0 - 0.96 * np.sin(z) ** 2) ** -0.5
+    return float(out) if np.ndim(out) == 0 else out
 
 
-def _angular_separation_deg(el1: float, az1: float, el2: float, az2: float) -> float:
-    e1, e2 = math.radians(el1), math.radians(el2)
-    c = math.sin(e1) * math.sin(e2) + math.cos(e1) * math.cos(e2) * math.cos(math.radians(az1 - az2))
-    return math.degrees(math.acos(max(-1.0, min(1.0, c))))
+def _angular_separation_deg(
+    el1: float | np.ndarray, az1: float | np.ndarray, el2: float | np.ndarray, az2: float | np.ndarray
+) -> float | np.ndarray:
+    e1, e2 = np.radians(el1), np.radians(el2)
+    c = np.sin(e1) * np.sin(e2) + np.cos(e1) * np.cos(e2) * np.cos(np.radians(np.asarray(az1) - az2))
+    out = np.degrees(np.arccos(np.clip(c, -1.0, 1.0)))
+    return float(out) if np.ndim(out) == 0 else out
 
 
 def moonlight_sky_ratio(
-    moon_elevation_deg: float,
-    moon_azimuth_deg: float,
-    phase_angle_deg: float,
-    target_elevation_deg: float,
-    target_azimuth_deg: float,
+    moon_elevation_deg: float | np.ndarray,
+    moon_azimuth_deg: float | np.ndarray,
+    phase_angle_deg: float | np.ndarray,
+    target_elevation_deg: float | np.ndarray,
+    target_azimuth_deg: float | np.ndarray,
     extinction_mag: float = 0.172,
     dark_sky_v_mag: float = 21.587,
     wavelength_nm: float = 550.0,
-) -> float:
+) -> float | np.ndarray:
     """Scattered-moonlight sky brightness relative to the dark sky, same direction.
 
     Krisciunas & Schaefer, PASP 103, 1033 (1991), V band:
@@ -229,22 +270,23 @@ def moonlight_sky_ratio(
     near infrared. The scaling reproduces the full-moon sky contrast
     measured at CTIO (Walker 1987): the moon adds 4.2× the dark sky in V
     and 0.9× in I (800 nm), a ratio of 0.21, against 0.22 from the power law.
+    Accepts scalars or arrays (broadcast).
     """
-    if moon_elevation_deg <= 0.0 or target_elevation_deg <= 0.0:
-        return 0.0
-    alpha = abs(phase_angle_deg)
+    m_el = np.asarray(moon_elevation_deg, dtype=float)
+    t_el = np.asarray(target_elevation_deg, dtype=float)
+    alpha = np.abs(np.asarray(phase_angle_deg, dtype=float))
     i_star = 10.0 ** (-0.4 * (3.84 + 0.026 * alpha + 4e-9 * alpha**4))
-    rho = max(_angular_separation_deg(moon_elevation_deg, moon_azimuth_deg,
-                                      target_elevation_deg, target_azimuth_deg), 0.25)
-    f_mie = 10.0 ** (6.15 - rho / 40.0) if rho >= 10.0 else 6.2e7 * rho**-2
-    f_rho = 10.0**5.36 * (1.06 + math.cos(math.radians(rho)) ** 2) + f_mie
-    x_moon = _ks_airmass(90.0 - moon_elevation_deg)
-    x_sky = _ks_airmass(90.0 - target_elevation_deg)
+    rho = np.maximum(_angular_separation_deg(m_el, moon_azimuth_deg, t_el, target_azimuth_deg), 0.25)
+    f_mie = np.where(rho >= 10.0, 10.0 ** (6.15 - rho / 40.0), 6.2e7 * rho**-2.0)
+    f_rho = 10.0**5.36 * (1.06 + np.cos(np.radians(rho)) ** 2) + f_mie
+    x_moon = _ks_airmass(90.0 - m_el)
+    x_sky = _ks_airmass(90.0 - t_el)
     b_moon = f_rho * i_star * 10.0 ** (-0.4 * extinction_mag * x_moon) * (
         1.0 - 10.0 ** (-0.4 * extinction_mag * x_sky))
     b_zen = 34.08 * math.exp(20.7233 - 0.92104 * dark_sky_v_mag)
     b_dark = b_zen * x_sky * 10.0 ** (-0.4 * extinction_mag * (x_sky - 1.0))
-    return b_moon / b_dark * (wavelength_nm / 550.0) ** -4
+    out = np.where((m_el <= 0.0) | (t_el <= 0.0), 0.0, b_moon / b_dark * (wavelength_nm / 550.0) ** -4)
+    return float(out) if np.ndim(out) == 0 else out
 
 
 def night_sky_background_scale(
@@ -264,7 +306,7 @@ def night_sky_background_scale(
     s = float(sky_background_scale(sun_elevation_deg(dt, latitude_deg, longitude_deg)))
     if include_moon:
         m = moon_position(dt, latitude_deg, longitude_deg)
-        s += moonlight_sky_ratio(m["elevation_deg"], m["azimuth_deg"], m["phase_angle_deg"],
+        s += float(moonlight_sky_ratio(m["elevation_deg"], m["azimuth_deg"], m["phase_angle_deg"],
                                  target_elevation_deg, target_azimuth_deg,
-                                 wavelength_nm=wavelength_nm)
+                                 wavelength_nm=wavelength_nm))
     return min(s, float(BACKGROUND_SCALE[WeatherProfile.CLEAR_DAY]))

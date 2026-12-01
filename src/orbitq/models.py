@@ -183,6 +183,14 @@ class SimulationConfig(BaseModel):
     rx_tracking_jitter_urad: float = Field(
         default=0.0, ge=0.0, le=100.0, description="Residual receiver tracking error per axis (µrad)"
     )
+    sky_model: Literal["uniform", "cie", "radiative_transfer"] = Field(
+        default="uniform",
+        description="AUTO-weather sky background: solar elevation only, CIE angular model, or radiative transfer",
+    )
+    cie_sky_type: int = Field(default=12, ge=12, le=15, description="CIE S 011 clear-sky type for sky_model='cie'")
+    aerosol_optical_depth_550: float = Field(
+        default=0.1, ge=0.0, le=5.0, description="Aerosol optical depth at 550 nm for sky_model='radiative_transfer'"
+    )
 
     @field_validator("start_time_utc")
     @classmethod

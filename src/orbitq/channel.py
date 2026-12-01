@@ -15,6 +15,7 @@ Shor & Preskill, Phys. Rev. Lett. 85, 441 (2000).
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import numpy as np
 
@@ -70,7 +71,7 @@ def background_photon_rate(
 def depolarizing_probability(
     transmittance_eta: float | np.ndarray,
     source_rate_hz: float = 1.0e8,
-    background_rate_hz: float = 1000.0,
+    background_rate_hz: float | np.ndarray = 1000.0,
     intrinsic_error: float = 0.0,
 ) -> float | np.ndarray:
     """Equivalent depolarizing probability for the quantum channel.
@@ -451,6 +452,36 @@ def optimal_decoy_mu(
 # BBM92 entanglement-based QKD (dual downlink)
 # ---------------------------------------------------------------------------
 
+def detector_live_fraction(
+    incident_rate_hz: float | np.ndarray,
+    dead_time_s: float = 0.0,
+    n_detectors: int = 4,
+    paralyzable: bool = False,
+) -> float | np.ndarray:
+    """Fraction of photons registered by a receiver with dead-time-limited detectors.
+
+    The incident rate ``R`` (signal plus background, before dead time) is
+    split evenly over ``n_detectors`` (4 for a passive BB84/BBM92 analyser),
+    so each detector sees ``r = R / n``. Standard counter models (Knoll,
+    *Radiation Detection and Measurement*, ch. 4; Müller, NIM 112, 47 (1973)):
+
+    * non-paralyzable (active quenching, a time tagger): ``ε = 1 / (1 + r τ)``,
+      so the registered rate saturates at ``n / τ``;
+    * paralyzable (passive quenching): ``ε = exp(−r τ)``, so the registered
+      rate peaks at ``r = 1/τ`` and then falls (the detector goes blind).
+
+    ``dead_time_s = 0`` gives ``ε = 1``.
+    """
+    if dead_time_s < 0.0 or n_detectors < 1:
+        raise ValueError("dead_time_s must be >= 0 and n_detectors >= 1")
+    r = np.maximum(np.asarray(incident_rate_hz, dtype=float), 0.0) / n_detectors
+    x = r * dead_time_s
+    eps = np.exp(-x) if paralyzable else 1.0 / (1.0 + x)
+    if np.ndim(incident_rate_hz) == 0:
+        return float(eps)
+    return eps
+
+
 def bbm92_parameters(
     eta_a: float,
     eta_b: float,
@@ -459,6 +490,10 @@ def bbm92_parameters(
     background_rate_b_hz: float = 1000.0,
     coincidence_window_s: float = 2.5e-9,
     intrinsic_error: float = 0.0,
+    dead_time_s: float = 0.0,
+    n_detectors: int = 4,
+    paralyzable: bool = False,
+    afterpulse_prob: float = 0.0,
 ) -> dict[str, float]:
     """Coincidence and error rates for a satellite pair source feeding two stations.
 
@@ -466,15 +501,39 @@ def bbm92_parameters(
     * singles ``S_X = R_pair η_X + R_bg,X``
     * accidental coincidences ``A = S_A S_B τ_c`` (includes multi-pair emission)
     * QBER ``E = (e_d C + A/2) / (C + A)``
+
+    Detector non-idealities (all off by default):
+
+    * **dead time** ``dead_time_s`` with :func:`detector_live_fraction`: each
+      station registers a fraction ``ε_X`` of its incident photons, so
+      ``C → ε_A ε_B C`` and ``S_X → ε_X S_X``. Under strong (for example
+      daytime) background the singles saturate, and so do the
+      coincidences: this is the **saturation** regime.
+    * **afterpulsing** ``afterpulse_prob``: each registered click causes a
+      further false click with that probability. Afterpulses are uncorrelated
+      with the partner station, so they add only to the singles and therefore
+      to the accidentals.
+
+    The returned dictionary also gives ``live_fraction_a``/``live_fraction_b``.
     """
+    if not 0.0 <= afterpulse_prob < 1.0:
+        raise ValueError("afterpulse_prob must be in [0, 1)")
     c = pair_rate_hz * max(eta_a, 0.0) * max(eta_b, 0.0)
     s_a = pair_rate_hz * max(eta_a, 0.0) + max(background_rate_a_hz, 0.0)
     s_b = pair_rate_hz * max(eta_b, 0.0) + max(background_rate_b_hz, 0.0)
+    eps_a = eps_b = 1.0
+    if dead_time_s > 0.0:
+        eps_a = float(detector_live_fraction(s_a, dead_time_s, n_detectors, paralyzable))
+        eps_b = float(detector_live_fraction(s_b, dead_time_s, n_detectors, paralyzable))
+        c, s_a, s_b = c * eps_a * eps_b, s_a * eps_a, s_b * eps_b
+    if afterpulse_prob > 0.0:
+        s_a, s_b = s_a * (1.0 + afterpulse_prob), s_b * (1.0 + afterpulse_prob)
     acc = s_a * s_b * coincidence_window_s
     total = c + acc
     qber = (intrinsic_error * c + 0.5 * acc) / total if total > 0 else 0.5
     return {"coincidence_hz": c, "accidental_hz": acc, "singles_a_hz": s_a,
-            "singles_b_hz": s_b, "qber": min(qber, 0.5)}
+            "singles_b_hz": s_b, "qber": min(qber, 0.5),
+            "live_fraction_a": eps_a, "live_fraction_b": eps_b}
 
 
 def bbm92_key_rate(
@@ -487,16 +546,22 @@ def bbm92_key_rate(
     intrinsic_error: float = 0.0,
     reconciliation_efficiency: float = 1.1,
     sifting_factor: float = 0.5,
+    dead_time_s: float = 0.0,
+    n_detectors: int = 4,
+    paralyzable: bool = False,
+    afterpulse_prob: float = 0.0,
 ) -> float:
     """Asymptotic BBM92 key rate (bit/s) for a dual downlink.
 
     ``R = s · (C + A) · max(0, 1 − f·h2(E) − h2(E))``, the entanglement-based
     analogue of Shor–Preskill (Bennett, Brassard & Mermin 1992; Ma, Fung &
     Lo, PRA 76, 012307 (2007)), with the source in the satellite and no
-    trust assumption on it.
+    trust assumption on it. The detector arguments (dead time, saturation,
+    afterpulsing) are described in :func:`bbm92_parameters`.
     """
     p = bbm92_parameters(eta_a, eta_b, pair_rate_hz, background_rate_a_hz,
-                         background_rate_b_hz, coincidence_window_s, intrinsic_error)
+                         background_rate_b_hz, coincidence_window_s, intrinsic_error,
+                         dead_time_s, n_detectors, paralyzable, afterpulse_prob)
     h = _h2(p["qber"])
     total = p["coincidence_hz"] + p["accidental_hz"]
     return float(sifting_factor * total * max(1.0 - reconciliation_efficiency * h - h, 0.0))
@@ -517,7 +582,7 @@ def pass_protocol_stats(
     protocol: str = "bb84",
     source_rate_hz: float = 1.0e8,
     results_b: list | None = None,
-    **kwargs: float,
+    **kwargs: Any,
 ) -> dict:
     """Pass-integrated key statistics for ``bb84`` (ideal single photons),
     ``decoy`` (weak-coherent-pulse decoy BB84) or ``bbm92`` (dual downlink,

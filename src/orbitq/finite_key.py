@@ -397,6 +397,10 @@ def bbm92_pass_finite_key(
     eps_sec: float = 1e-10,
     eps_cor: float = 1e-10,
     f_ec: float = 1.1,
+    dead_time_s: float = 0.0,
+    n_detectors: int = 4,
+    paralyzable: bool = False,
+    afterpulse_prob: float = 0.0,
 ) -> BBM92FiniteKeyResult:
     """Finite-key length of a simulated dual-downlink pass processed as one block.
 
@@ -409,6 +413,9 @@ def bbm92_pass_finite_key(
     * ``p_key_basis=p``: both stations pick the key basis with probability
       ``p``, so a fraction ``p²`` of all coincidences is key and ``(1 − p)²``
       is disclosed test data; see :func:`bbm92_finite_key_length`.
+
+    Detector dead time, saturation and afterpulsing are passed on to
+    :func:`orbitq.channel.bbm92_parameters`.
 
     Simulate both stations with the same start time and step.
     """
@@ -425,7 +432,8 @@ def bbm92_pass_finite_key(
     for _, ra, rb in joined:
         prm = bbm92_parameters(ra.transmittance_eta, rb.transmittance_eta, pair_rate_hz,
                                ra.background_rate_hz, rb.background_rate_hz,
-                               coincidence_window_s, intrinsic_error)
+                               coincidence_window_s, intrinsic_error,
+                               dead_time_s, n_detectors, paralyzable, afterpulse_prob)
         counts = (prm["coincidence_hz"] + prm["accidental_hz"]) * dt_s
         n_tot += counts
         err_tot += counts * prm["qber"]

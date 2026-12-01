@@ -11,6 +11,11 @@ The package's ``__all__`` re-exports the public API at the top level, so
 pdoc would otherwise document only ``orbitq`` itself. Each submodule is
 therefore passed explicitly to get one page per module, plus a landing page
 built from the package docstring.
+
+pdoc (≤ 16) shows required Pydantic fields as ``= PydanticUndefined``
+because it copies ``FieldInfo.default`` verbatim. :func:`_patch_pydantic_defaults`
+makes required fields show no default and ``default_factory`` fields show
+``<factory>``.
 """
 
 from __future__ import annotations
@@ -33,6 +38,38 @@ def submodules() -> list[str]:
     )
 
 
+class _Factory:
+    """Placeholder rendered for ``default_factory`` fields."""
+
+    def __repr__(self) -> str:
+        return "<factory>"
+
+
+def _patch_pydantic_defaults() -> None:
+    """Hide ``PydanticUndefined`` defaults in pdoc output (see module docstring)."""
+    import inspect
+
+    from pdoc import _pydantic
+
+    if getattr(_pydantic.default_value, "_orbitq_patched", False):
+        return
+
+    def default_value(parent, name, obj):  # type: ignore[no-untyped-def]
+        if _pydantic.is_pydantic_model(parent):
+            field = parent.__pydantic_fields__.get(name)
+            if field is None:
+                return obj
+            if field.default_factory is not None:
+                return _Factory()
+            if field.is_required():
+                return inspect.Parameter.empty
+            return field.default
+        return obj
+
+    default_value._orbitq_patched = True  # type: ignore[attr-defined]
+    _pydantic.default_value = default_value
+
+
 def build(output: Path) -> list[Path]:
     try:
         import pdoc
@@ -41,6 +78,7 @@ def build(output: Path) -> list[Path]:
         raise SystemExit("pdoc is not installed: pip install -e '.[docs]'") from exc
     import orbitq
 
+    _patch_pydantic_defaults()
     if output.exists():
         shutil.rmtree(output)
     pdoc.render.configure(

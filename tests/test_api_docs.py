@@ -40,3 +40,14 @@ def test_build_api_docs(tmp_path):
     html = (tmp_path / "api" / "orbitq" / "finite_key.html").read_text(encoding="utf-8")
     assert "bbm92_symmetric_finite_key" in html
     assert orbitq.__version__ in html
+
+
+def test_no_pydantic_undefined_in_docs(tmp_path):
+    """Required Pydantic fields must not render as ``= PydanticUndefined``."""
+    pytest.importorskip("pdoc")
+    out = tmp_path / "api"
+    _load_script().build(out)
+    offenders = [p.name for p in out.rglob("*") if p.is_file() and "PydanticUndefined" in p.read_text(encoding="utf-8")]
+    assert offenders == []
+    models = (out / "orbitq" / "models.html").read_text(encoding="utf-8")
+    assert "&lt;factory&gt;" in models  # SimulationConfig.start_time_utc

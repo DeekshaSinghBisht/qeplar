@@ -6,6 +6,9 @@ simulate   TLE + station → time-series CSV of quantum channel params
 export     pass CSV → Qiskit NoiseModel JSON / Stim schedule
 benchmark  pass CSV → BB84 secret-key-rate estimate
 stations   list built-in ground stations
+passes     visibility windows with solar illumination
+plan       constellation × station campaign schedule with accumulated key
+validate   compare against published experiments
 """
 
 from __future__ import annotations
@@ -39,6 +42,7 @@ from orbitq.models import (
 )
 from orbitq.passes import find_passes
 from orbitq.propagation import load_tle_file, simulate_pass
+from orbitq.skyradiance import SkyAtmosphere
 
 app = typer.Typer(
     name="orbitq",
@@ -147,6 +151,105 @@ def passes(
 
 
 @app.command()
+def plan(
+    tle: str | None = typer.Option(None, "--tle", "-t", help="Multi-satellite TLE file (2- or 3-line format)"),
+    walker: str | None = typer.Option(
+        None, "--walker",
+        help="Synthetic Walker-delta constellation T/P/F@ALT_KM[:INC_DEG] (sun-synchronous if INC omitted), "
+             "e.g. 12/3/1@500",
+    ),
+    stations_opt: str = typer.Option("matera,graz", "--stations", "-s", help="Comma-separated built-in stations"),
+    start: str | None = typer.Option(None, "--start", help="Campaign start, ISO 8601 (default: now)"),
+    days: float = typer.Option(1.0, "--days", min=0.01, max=60.0, help="Campaign length in days"),
+    min_elevation: float = typer.Option(20.0, "--min-elevation", min=0.0, max=89.0, help="Elevation mask (deg)"),
+    protocol: str = typer.Option("decoy", "--protocol", "-p", help="bb84 | decoy | decoy_finite"),
+    include_day: bool = typer.Option(
+        False, "--include-day", help="Also plan non-dark passes (uses --weather auto backgrounds)",
+    ),
+    sky_model: str = typer.Option("uniform", "--sky-model", help="With --include-day: uniform | cie | radiative_transfer"),
+    setup_time: float = typer.Option(60.0, "--setup-time", min=0.0, help="Minimum gap between contacts at a station (s)"),
+    shared_terminal: bool = typer.Option(
+        True, "--single-terminal/--multi-terminal",
+        help="A satellite serves one station at a time (default) or several",
+    ),
+    telescope_diameter: float = typer.Option(1.0, "--telescope-diameter", help="Receiver diameter in m"),
+    step: float = typer.Option(5.0, "--step", min=0.5, help="Per-pass simulation step (s)"),
+    output: str | None = typer.Option(None, "--output", "-o", help="CSV of all contacts with a 'scheduled' flag"),
+):
+    """Plan a QKD campaign: satellites × stations × days → schedule and accumulated key."""
+    from orbitq.constellation import (
+        load_tle_catalog,
+        plan_campaign,
+        sun_synchronous_inclination_deg,
+        walker_constellation,
+        write_contacts_csv,
+    )
+
+    if (tle is None) == (walker is None):
+        raise typer.BadParameter("give exactly one of --tle or --walker")
+    if protocol not in ("bb84", "decoy", "decoy_finite"):
+        raise typer.BadParameter(f"Invalid --protocol {protocol!r}. Valid: bb84, decoy, decoy_finite")
+    if sky_model not in ("uniform", "cie", "radiative_transfer"):
+        raise typer.BadParameter(f"Invalid --sky-model {sky_model!r}")
+    try:
+        stas = [get_builtin_station(n) for n in stations_opt.split(",") if n.strip()]
+    except KeyError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    if not stas:
+        raise typer.BadParameter("--stations is empty")
+    start_dt = _parse_start(start)
+    if tle is not None:
+        if not Path(tle).exists():
+            raise typer.BadParameter(f"TLE file not found: {tle}")
+        sats = load_tle_catalog(tle)
+    else:
+        try:
+            tpf, _, rest = walker.partition("@")  # type: ignore[union-attr]
+            t_s, p_s, f_s = tpf.split("/")
+            alt_s, _, inc_s = rest.partition(":")
+            alt = float(alt_s)
+            inc = float(inc_s) if inc_s else sun_synchronous_inclination_deg(alt)
+            sats = walker_constellation(int(t_s), int(p_s), int(f_s), inc, alt, start_dt)
+        except ValueError as exc:
+            raise typer.BadParameter(f"Invalid --walker {walker!r}: {exc}") from exc
+    sim_kwargs: dict = {"telescope_diameter_m": telescope_diameter}
+    if include_day:
+        sim_kwargs.update(weather=WeatherProfile.AUTO, sky_model=sky_model)
+    result = plan_campaign(
+        sats, stas, start_dt, days=days, setup_time_s=setup_time, satellite_exclusive=shared_terminal,
+        min_elevation_deg=min_elevation, dark_only=not include_day, protocol=protocol,
+        step_s=step, **sim_kwargs,
+    )
+    console.print(
+        f"[bold]{len(sats)} satellite(s) × {len(stas)} station(s) × {days:g} day(s)[/bold]: "
+        f"{len(result.contacts)} {'dark ' if not include_day else ''}contacts ≥ {min_elevation:g}°, "
+        f"{len(result.scheduled)} scheduled"
+    )
+    daily = result.daily("station")
+    names = [s.name for s in stas]
+    table = Table(title=f"Scheduled key per day ({protocol}, bits)")
+    table.add_column("Day (UTC)")
+    for n in names:
+        table.add_column(n, justify="right")
+    table.add_column("Total", justify="right")
+    for d, row in daily.items():
+        table.add_row(d.isoformat(), *[f"{row.get(n, 0.0):.3g}" for n in names], f"{sum(row.values()):.3g}")
+    totals = result.key_by_station
+    table.add_row("[bold]All[/bold]", *[f"[bold]{totals.get(n, 0.0):.3g}[/bold]" for n in names],
+                  f"[bold]{result.total_key_bits:.3g}[/bold]")
+    console.print(table)
+    if result.scheduled:
+        top = sorted(result.key_by_satellite.items(), key=lambda kv: -kv[1])[:5]
+        console.print("Top satellites: " + ", ".join(f"{k} {v:.3g}" for k, v in top))
+    dropped = len([c for c in result.contacts if c.key_bits > 0]) - len(result.scheduled)
+    if dropped > 0:
+        console.print(f"{dropped} contact(s) with key dropped by station/terminal conflicts.")
+    if output:
+        write_contacts_csv(result, output)
+        console.print(f"[green]Wrote {len(result.contacts)} contacts → {output}[/green]")
+
+
+@app.command()
 def simulate(
     tle: str = typer.Option(..., "--tle", "-t", help="Path to TLE file"),
     station: str = typer.Option("matera", "--station", "-s", help="Built-in station name (see `orbitq stations`)"),
@@ -183,6 +286,13 @@ def simulate(
     rx_jitter: float = typer.Option(
         0.0, "--rx-jitter", min=0.0, help="Residual receiver tracking jitter per axis in µrad (field_stop)",
     ),
+    sky_model: str = typer.Option(
+        "uniform", "--sky-model",
+        help="Sky background with --weather auto: uniform | cie (sun-angle) | radiative_transfer",
+    ),
+    aod: float = typer.Option(
+        0.1, "--aod", min=0.0, max=5.0, help="Aerosol optical depth at 550 nm (--sky-model radiative_transfer)",
+    ),
 ):
     """Simulate a satellite pass → CSV of quantum channel parameters."""
     try:
@@ -197,6 +307,10 @@ def simulate(
     if receiver_coupling not in ("none", "field_stop", "smf"):
         raise typer.BadParameter(
             f"Invalid --receiver-coupling {receiver_coupling!r}. Valid: none, field_stop, smf")
+    if sky_model not in ("uniform", "cie", "radiative_transfer"):
+        raise typer.BadParameter(f"Invalid --sky-model {sky_model!r}. Valid: uniform, cie, radiative_transfer")
+    if sky_model != "uniform" and w != WeatherProfile.AUTO:
+        raise typer.BadParameter("--sky-model cie/radiative_transfer needs --weather auto")
     if not Path(tle).exists():
         raise typer.BadParameter(f"TLE file not found: {tle}")
     line1, line2 = load_tle_file(tle)
@@ -220,6 +334,8 @@ def simulate(
         field_of_view_urad=field_of_view,
         receiver_coupling=receiver_coupling,
         rx_tracking_jitter_urad=rx_jitter,
+        sky_model=sky_model,
+        sky_atmosphere=SkyAtmosphere(aerosol_optical_depth_550=aod),
     )
     if not results:
         console.print("[yellow]No steps in range (check TLE epoch / station / min-elevation).[/yellow]")
@@ -316,6 +432,11 @@ def benchmark(
     gate_window: float | None = typer.Option(
         None, "--gate-window", min=0.0, help="Detector gate in s for finite-key background (default 1/rate)",
     ),
+    dead_time: float = typer.Option(
+        0.0, "--dead-time", min=0.0, help="BBM92: detector dead time in ns (saturation; 0 = ideal)",
+    ),
+    paralyzable: bool = typer.Option(False, "--paralyzable", help="BBM92: paralyzable dead-time model"),
+    afterpulse: float = typer.Option(0.0, "--afterpulse", min=0.0, max=0.99, help="BBM92: afterpulse probability"),
 ):
     """Estimate the secret-key rate over a pass CSV (BB84, decoy BB84 or BBM92)."""
     proto = protocol.lower()
@@ -349,8 +470,13 @@ def benchmark(
     kwargs: dict[str, float] = {"intrinsic_error": intrinsic_error}
     if proto == "decoy":
         kwargs.update(mu=mu, nu=nu)
+    det: dict = {}
     if proto == "bbm92":
         kwargs["coincidence_window_s"] = coincidence_window
+        det = {"dead_time_s": dead_time * 1e-9, "paralyzable": paralyzable, "afterpulse_prob": afterpulse}
+        kwargs.update(det)
+    elif dead_time > 0 or afterpulse > 0 or paralyzable:
+        raise typer.BadParameter("--dead-time/--paralyzable/--afterpulse apply to --protocol bbm92")
     stats = pass_protocol_stats(results, proto, rate, results_b=results_b, **kwargs)
     if proto == "bbm92":
         console.print(f"Common visibility: {stats['n_steps']} steps (A: {len(results)}, B: {len(results_b or [])})")
@@ -371,7 +497,7 @@ def benchmark(
     if finite_key and proto == "bbm92":
         fb = bbm92_pass_finite_key(results, results_b or [], pair_rate_hz=rate,
                                    coincidence_window_s=coincidence_window,
-                                   intrinsic_error=intrinsic_error, eps_sec=eps_sec, eps_cor=eps_sec)
+                                   intrinsic_error=intrinsic_error, eps_sec=eps_sec, eps_cor=eps_sec, **det)
         table.add_row(f"Finite-key bits (ε_sec=ε_cor={eps_sec:g})", f"{fb.key_length_bits:.4g}")
         table.add_row("Sifted events", f"{fb.n_sifted:.4g}")
         table.add_row("QBER / phase-error bound", f"{fb.qber_test:.3%} / {fb.phase_error_bound:.3%}")

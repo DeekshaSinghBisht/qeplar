@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.7.0 — 2026-11-30
+
+### Added
+- **Constellation and multi-station campaign planner** (`orbitq.constellation`, `orbitq plan`):
+  - `predict_contacts` finds every pass of every satellite over every station, sharing one SGP4
+    ephemeris per satellite. It simulates each pass and computes its key (asymptotic BB84 or decoy,
+    or finite-key decoy).
+  - `schedule_contacts` builds a conflict-free schedule: one satellite per station at a time,
+    setup time between contacts, optional one terminal per satellite. Weighted interval scheduling
+    is exact (DP); with satellite exclusivity it uses greedy highest-key-first.
+  - `plan_campaign` / `CampaignPlan` give key per day, per station, per satellite and cumulative.
+    `write_contacts_csv` writes the contact list.
+  - TLE tools: `parse_tle_catalog`, `load_tle_catalog`, `make_tle` (valid checksums),
+    `walker_constellation` (Walker-delta i:t/p/f), `sun_synchronous_inclination_deg`.
+  - The `orbitq plan` CLI takes `--tle` catalogs or `--walker T/P/F@ALT[:INC]`, with `--include-day`,
+    `--sky-model`, `--setup-time`, `--single-terminal/--multi-terminal` and `--output`.
+- **Sun-angle sky background** (`orbitq.skyradiance`, `simulate_pass(sky_model=...)`, `--sky-model`):
+  - `cie`: CIE S 011/E:2003 standard clear skies, types 12–15 (`cie_relative_radiance`,
+    `cie_sky_background_scale`).
+  - `radiative_transfer`: absolute single-scattering sky radiance in a spherical atmosphere with
+    Rayleigh and Henyey–Greenstein aerosol scattering, numerically integrated solar slant paths,
+    Earth shadow (twilight from geometry), a 1 + τ_s multiple-scattering correction and a
+    multiple-scattering twilight floor (`sky_radiance_rt`, `rt_sky_background_scale`,
+    `SkyAtmosphere`, `solar_spectral_irradiance`).
+  - New `SimulationConfig` fields: `sky_model`, `cie_sky_type`, `aerosol_optical_depth_550`.
+- **Detector dead time, saturation and afterpulsing for BBM92**:
+  - `detector_live_fraction` (non-paralyzable and paralyzable models);
+  - `dead_time_s`, `n_detectors`, `paralyzable` and `afterpulse_prob` arguments on
+    `bbm92_parameters`, `bbm92_key_rate` and `bbm92_pass_finite_key`;
+  - `orbitq benchmark --dead-time/--paralyzable/--afterpulse`.
+- Array APIs: `pass_geometry_array`, `propagation.time_grid`/`satellite_ecef_array`/`topocentric_array`,
+  `sun_position_jd`, `moon_position_jd`, `turbulence.encircled_energy_array`,
+  `passes.coarse_elevations`/`windows_from_scan`. `fried_parameter_site` accepts arrays.
+- physics.md §22–§25 and references [29]–[41]. Notebook 06. 67 new tests (545 total).
+
+### Changed
+- **Vectorised engine.** `simulate_pass` evaluates every step at once (one `sgp4_array` call, array
+  atmosphere, sun and moon, shared encircled-energy grid, cached HV moments). It is 23–28× faster
+  (1 h at 1 s: 0.85–1.55 s → 0.03–0.07 s), with outputs matching v0.6 to < 10⁻⁷. The `find_passes`
+  coarse scan is vectorised too (8× faster, identical windows). The test suite takes 13 s instead of 33 s.
+
+### Fixed
+- The API reference no longer shows `= PydanticUndefined` for required model fields
+  (pdoc ≤ 16 copies `FieldInfo.default`). `default_factory` fields show `<factory>`. A
+  regression test covers this.
+
 ## 0.6.0 — 2026-11-30
 
 ### Added

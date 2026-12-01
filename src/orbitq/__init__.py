@@ -25,9 +25,11 @@ Module map
 |---|---|
 | `orbitq.propagation` | SGP4 propagation, pass geometry, `simulate_pass` |
 | `orbitq.passes` | visibility windows (`find_passes`) |
+| `orbitq.constellation` | multi-satellite × multi-station campaign planning, scheduling, Walker constellations |
 | `orbitq.atmosphere` | Beer–Lambert, Hufnagel–Valley C_n², Fried parameter, scintillation, link budget |
 | `orbitq.turbulence` | receiver-side coupling (field stop, single-mode fibre), beam wander |
 | `orbitq.solar` | sun and moon positions, sky background |
+| `orbitq.skyradiance` | sun-angle-dependent sky radiance: CIE standard skies, single-scattering radiative transfer |
 | `orbitq.channel` | η → QBER/depolarization; BB84, decoy BB84 and BBM92 key rates |
 | `orbitq.finite_key` | composable finite-key bounds: decoy BB84 (Lim 2014), BBM92 (Tomamichel 2012) |
 | `orbitq.exporters` | CSV, Qiskit Aer `NoiseModel`, Stim schedules and circuit injection |
@@ -65,12 +67,28 @@ from orbitq.channel import (
     decoy_bounds_from_observed,
     decoy_key_rate_from_observed,
     depolarizing_probability,
+    detector_live_fraction,
     join_dual_downlink,
     lognormal_fading_samples,
     optimal_decoy_mu,
     pass_average_skr,
     pass_protocol_stats,
     qber_estimate,
+)
+from orbitq.constellation import (
+    CampaignPlan,
+    Contact,
+    Satellite,
+    daily_key_table,
+    load_tle_catalog,
+    make_tle,
+    parse_tle_catalog,
+    plan_campaign,
+    predict_contacts,
+    schedule_contacts,
+    sun_synchronous_inclination_deg,
+    walker_constellation,
+    write_contacts_csv,
 )
 from orbitq.exporters import (
     build_qiskit_noise_model,
@@ -123,18 +141,29 @@ from orbitq.propagation import (
     compute_pass_geometry,
     load_tle_file,
     parse_tle,
+    pass_geometry_array,
     simulate_pass,
+)
+from orbitq.skyradiance import (
+    SkyAtmosphere,
+    cie_relative_radiance,
+    cie_sky_background_scale,
+    rt_sky_background_scale,
+    sky_radiance_rt,
+    solar_spectral_irradiance,
 )
 from orbitq.solar import (
     illumination_class,
     moon_position,
+    moon_position_jd,
     moonlight_sky_ratio,
     night_sky_background_scale,
     sky_background_scale,
     sun_elevation_deg,
+    sun_position_jd,
 )
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 __all__ = [
     "MICIUS_2016",
     "MICIUS_2016_FITTED_EXTINCTION",
@@ -143,11 +172,15 @@ __all__ = [
     "SOTA_2016",
     "SOTA_2016_MEASURED",
     "BBM92FiniteKeyResult",
+    "CampaignPlan",
+    "Contact",
     "FiniteKeyResult",
     "GroundStation",
     "PassResult",
     "PassWindow",
+    "Satellite",
     "SimulationConfig",
+    "SkyAtmosphere",
     "WeatherProfile",
     "airmass",
     "aperture_averaging_factor",
@@ -163,8 +196,11 @@ __all__ = [
     "beer_lambert_transmittance",
     "build_qiskit_noise_model",
     "campaign_summary",
+    "cie_relative_radiance",
+    "cie_sky_background_scale",
     "clock_doppler",
     "compute_pass_geometry",
+    "daily_key_table",
     "decoy_bb84_key_rate",
     "decoy_bb84_parameters",
     "decoy_bounds_from_observed",
@@ -172,6 +208,7 @@ __all__ = [
     "decoy_finite_key",
     "decoy_key_rate_from_observed",
     "depolarizing_probability",
+    "detector_live_fraction",
     "export_qiskit_noise_model",
     "export_stim_schedule",
     "find_passes",
@@ -187,32 +224,47 @@ __all__ = [
     "link_budget_db",
     "list_builtin_stations",
     "load_pass_csv",
+    "load_tle_catalog",
     "load_tle_file",
     "lognormal_fading_samples",
+    "make_tle",
     "micius_2016_comparison",
     "micius_2016_station",
     "micius_2016_tle",
     "micius_campaign_comparison",
     "micius_measured_key_check",
     "moon_position",
+    "moon_position_jd",
     "moonlight_sky_ratio",
     "night_sky_background_scale",
     "optimal_decoy_mu",
     "parse_tle",
+    "parse_tle_catalog",
     "pass_average_skr",
     "pass_finite_key",
+    "pass_geometry_array",
     "pass_protocol_stats",
+    "plan_campaign",
     "pointing_loss_factor",
+    "predict_contacts",
     "qber_estimate",
     "qiskit_noise_model_dict",
+    "rt_sky_background_scale",
     "rytov_variance_downlink",
+    "schedule_contacts",
     "scintillation_index",
     "simulate_pass",
     "sky_background_scale",
+    "sky_radiance_rt",
+    "solar_spectral_irradiance",
     "sota_2016_comparison",
     "stim_schedule_text",
     "sun_elevation_deg",
+    "sun_position_jd",
+    "sun_synchronous_inclination_deg",
     "total_transmittance",
     "turbulence_scale_height",
+    "walker_constellation",
+    "write_contacts_csv",
     "write_pass_csv",
 ]

@@ -34,7 +34,14 @@ model includes the following physics:
 - Beer–Lambert extinction corrected for station altitude;
 - Hufnagel–Valley turbulence with aperture-averaged scintillation
   [@andrews2005];
-- solar and lunar sky background driven by computed ephemerides.
+- solar and lunar sky background driven by computed ephemerides, with the
+  daylight sky toward the satellite given by CIE standard skies or by a
+  single-scattering radiative-transfer model with the Earth's shadow;
+- detector dead time, saturation and afterpulsing for entanglement links.
+
+A constellation planner predicts every contact of many satellites over many
+stations, schedules a conflict-free set and accumulates the key over days.
+The engine is vectorised: a one-hour pass at 1 s steps takes about 0.03 s.
 
 # Statement of need
 
@@ -48,7 +55,7 @@ planning, but its two halves are usually studied separately [@sidhu2021].
   orbital geometry.
 
 OrbitQ connects the two with a single typed API (Pydantic models, NumPy
-arrays) and a CLI (`orbitq simulate | export | benchmark | validate`), so a
+arrays) and a CLI (`orbitq simulate | passes | plan | export | benchmark | validate`), so a
 pass over a real station can be replayed inside a quantum circuit in a few
 lines. It is aimed at the following users:
 
@@ -104,12 +111,15 @@ The software is further checked against Skyfield and JPL DE421 ephemerides,
 the decoy-state benchmark of @ma2005, the finite-key scaling of @lim2014,
 the closed form of the BBM92 bound [@tomamichel2012],
 and statistical tests of the Qiskit and Stim exports against closed-form
-predictions. In total there are 477 automated tests on Python 3.10–3.13.
+predictions. In total there are 545 automated tests on Python 3.10–3.13.
 
 # Limitations
 
-- **Background.** The background is a scaled reference model, not radiative
-  transfer.
+- **Background.** The radiative-transfer sky uses single scattering with a
+  first-order multiple-scattering correction. Deep twilight falls back to an
+  empirical curve, and there are no clouds, ground albedo or polarisation.
+- **Scheduling.** With one terminal per satellite the scheduler is greedy,
+  not guaranteed optimal.
 - **Atmosphere.** The clear-sky default is optimistic by about 3× until
   `extinction_per_km` is calibrated for a site.
 - **Beam effects.** Adaptive optics and polarisation-reference drift are not

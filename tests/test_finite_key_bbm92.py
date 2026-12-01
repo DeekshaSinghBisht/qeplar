@@ -159,7 +159,8 @@ class TestPass:
 
 class TestYin2020:
     @pytest.fixture(scope="class")
-    def check(self):
+    @classmethod
+    def check(cls):
         return yin2020_finite_key_check()
 
     def test_published_constants(self):

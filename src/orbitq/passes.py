@@ -13,11 +13,17 @@ import math
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 
+import numpy as np
 from pydantic import BaseModel, Field
-from sgp4.api import Satrec
+from sgp4.api import Satrec, jday
 
 from orbitq.models import GroundStation
-from orbitq.propagation import compute_pass_geometry, parse_tle
+from orbitq.propagation import (
+    compute_pass_geometry,
+    parse_tle,
+    satellite_ecef_array,
+    topocentric_array,
+)
 from orbitq.solar import (
     ASTRONOMICAL_TWILIGHT_DEG,
     NAUTICAL_TWILIGHT_DEG,
@@ -113,7 +119,43 @@ def find_passes(
     sat = Satrec.twoline2rv(line1, line2)
     if start_time_utc.tzinfo is None:
         start_time_utc = start_time_utc.replace(tzinfo=timezone.utc)
-    end = start_time_utc + timedelta(seconds=duration_s)
+    n = math.ceil(duration_s / coarse_step_s)
+    offsets = np.minimum(np.arange(n + 1) * coarse_step_s, duration_s)
+    vals = coarse_elevations(sat, station, start_time_utc, offsets) - min_elevation_deg
+    return windows_from_scan(sat, station, start_time_utc, offsets, vals, min_elevation_deg, tolerance_s)
+
+
+def coarse_elevations(sat: Satrec, station: GroundStation, start_time_utc: datetime,
+                      offsets_s: np.ndarray) -> np.ndarray:
+    """Elevation (deg) at ``start + offsets_s`` from one vectorised SGP4 call."""
+    if start_time_utc.tzinfo is None:
+        start_time_utc = start_time_utc.replace(tzinfo=timezone.utc)
+    dt = start_time_utc
+    jd0, fr0 = jday(dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second + dt.microsecond / 1e6)
+    off = np.asarray(offsets_s, dtype=float)
+    r, v = satellite_ecef_array(sat, np.full(off.shape, jd0), fr0 + off / 86400.0)
+    return topocentric_array(r, v, station)["elevation_deg"]
+
+
+def windows_from_scan(
+    sat: Satrec,
+    station: GroundStation,
+    start_time_utc: datetime,
+    offsets_s: np.ndarray,
+    vals: np.ndarray,
+    min_elevation_deg: float,
+    tolerance_s: float = 0.1,
+) -> list[PassWindow]:
+    """Turn a coarse scan of ``elevation − mask`` into refined :class:`PassWindow` objects.
+
+    ``offsets_s`` are seconds from ``start_time_utc`` (increasing, last one =
+    interval end). Rise and set are bisected and the culmination found by
+    golden-section search with exact scalar SGP4 calls. Used by
+    :func:`find_passes` and by the constellation planner, which shares one
+    satellite propagation between many stations.
+    """
+    if start_time_utc.tzinfo is None:
+        start_time_utc = start_time_utc.replace(tzinfo=timezone.utc)
 
     def above(t: datetime) -> float:
         return compute_pass_geometry(sat, station, t)["elevation_deg"] - min_elevation_deg
@@ -121,18 +163,19 @@ def find_passes(
     def elev(t: datetime) -> float:
         return compute_pass_geometry(sat, station, t)["elevation_deg"]
 
+    times = [start_time_utc + timedelta(seconds=float(o)) for o in offsets_s]
+    end = times[-1]
     passes: list[PassWindow] = []
-    n = math.ceil(duration_s / coarse_step_s)
-    times = [min(start_time_utc + timedelta(seconds=i * coarse_step_s), end) for i in range(n + 1)]
-    vals = [above(t) for t in times]
-
-    aos: datetime | None = times[0] if vals[0] > 0 else None
-    truncated_start = vals[0] > 0
-    for i in range(1, len(times)):
-        if vals[i - 1] <= 0 < vals[i]:
+    positive = np.asarray(vals) > 0
+    aos: datetime | None = times[0] if positive[0] else None
+    truncated_start = bool(positive[0])
+    rises = np.flatnonzero(~positive[:-1] & positive[1:]) + 1
+    sets = np.flatnonzero(positive[:-1] & ~positive[1:]) + 1
+    for i in np.sort(np.concatenate([rises, sets])):
+        if positive[i]:
             aos = _bisect(above, times[i - 1], times[i], tolerance_s)
             truncated_start = False
-        elif vals[i - 1] > 0 >= vals[i] and aos is not None:
+        elif aos is not None:
             los = _bisect(above, times[i - 1], times[i], tolerance_s)
             passes.append(_make_window(sat, station, aos, los, elev, tolerance_s, truncated_start))
             aos, truncated_start = None, False

@@ -34,7 +34,7 @@ Requires Python 3.10+.
   Build it locally with `pip install -e ".[docs]" && python scripts/build_api_docs.py`
   and open `docs/api/index.html`. CI publishes it to GitHub Pages from `main`.
 * **Physics and validation:** [`docs/physics.md`](docs/physics.md) has the equations,
-  approximations and 28 references.
+  approximations and 41 references.
 * **Tutorials:** the notebooks in [`docs/examples/`](docs/examples).
 
 ## Quickstart (CLI)
@@ -59,7 +59,28 @@ orbitq export --input pass_data.csv --format stim --output schedule.stim
 
 # 4. Compare against the measured Micius satellite QKD pass (Liao et al. 2017)
 orbitq validate micius
+
+# 5. Plan a 3-day campaign: 6-satellite Walker constellation × 4 stations
+orbitq plan --walker 6/3/1@500 --stations matera,graz,xinglong,bhubaneswar \
+    --days 3 --start 2025-03-10T12:00:00Z --output campaign.csv
 ```
+
+### Constellations and campaign planning (v0.7)
+
+`orbitq plan` takes a multi-satellite TLE file (`--tle catalog.tle`, 2- or 3-line
+format) or a synthetic Walker-delta constellation (`--walker T/P/F@ALT[:INC]`,
+sun-synchronous if the inclination is omitted). It finds every dark pass over every
+station, simulates each one, and computes its key (`--protocol decoy | bb84 |
+decoy_finite`). It then schedules a conflict-free set:
+- each station tracks one satellite at a time, with `--setup-time` between contacts;
+- each satellite has one terminal (`--single-terminal`, the default).
+
+The output is the key per day per station and a CSV of all contacts with a
+`scheduled` flag. The example above gives 60 of 78 contacts scheduled, 5.4 × 10⁸ bits,
+in 0.7 s. The Python API (`plan_campaign`, `predict_contacts`, `schedule_contacts`)
+also returns per-satellite and cumulative totals. With several terminals per
+satellite the per-station schedule is provably optimal (weighted interval
+scheduling). See `docs/physics.md` §24.
 
 ### Protocols: ideal BB84, decoy-state BB84, BBM92
 
@@ -101,6 +122,27 @@ profile while the sun is actually above −12°, `simulate` prints a warning.
 > `clear_night` numbers below are therefore a *what-if* link budget for the same
 > geometry in darkness. With `--weather auto` the daytime background drives the
 > QBER above 11% and the block-processed key rate goes to zero.
+
+### Sky background toward the satellite (v0.7)
+
+With `--weather auto`, `--sky-model` sets the daylight sky toward the satellite:
+- `uniform` (default): solar elevation only;
+- `cie`: CIE S 011 standard clear sky, brighter near the sun and the horizon;
+- `radiative_transfer`: absolute single-scattering radiance in a spherical
+  atmosphere with the Earth's shadow, Rayleigh and aerosol scattering
+  (`--aod` sets the 550 nm aerosol optical depth).
+
+The background now depends on the sun–satellite angle: 10–20× brighter
+toward the sun in daylight. See `docs/physics.md` §22.
+
+### Detector dead time and saturation (v0.7)
+
+`orbitq benchmark --protocol bbm92 --dead-time 50 [--paralyzable] [--afterpulse 0.01]`
+(and the matching Python arguments) models each station's 4-detector receiver. Dead
+time limits the registered rate (non-paralyzable) or blinds the detectors
+(paralyzable). Afterpulses add to the accidentals. With 10 µs InGaAs detectors
+the best pair rate falls from 2.4 × 10⁸ to 3 × 10⁷ Hz and the peak key falls ×11
+(§23).
 
 ### Turbulence fading
 
@@ -158,6 +200,18 @@ for p in find_passes((line1, line2), station, datetime(2024, 1, 1, tzinfo=timezo
 pass_protocol_stats(results, "decoy", mu=0.5, nu=0.1)["total_key_bits"]
 ```
 
+Campaign planning for a constellation:
+
+```python
+from orbitq import plan_campaign, get_builtin_station, sun_synchronous_inclination_deg, walker_constellation
+
+start = datetime(2025, 3, 10, 12, tzinfo=timezone.utc)
+sats = walker_constellation(6, 3, 1, sun_synchronous_inclination_deg(500), 500, start)
+stations = [get_builtin_station(n) for n in ("matera", "graz", "xinglong")]
+plan = plan_campaign(sats, stations, start, days=3, min_elevation_deg=20, protocol="decoy")
+print(plan.total_key_bits, plan.key_by_station, plan.daily())
+```
+
 Export to Qiskit / Stim:
 
 ```python
@@ -195,6 +249,10 @@ noisy = inject_stim_schedule(memory, results, qubits=[0, 2, 4, 6, 8],
 | Protocols | Ideal BB84; vacuum + weak decoy BB84 (GLLP, Ma et al. 2005); BBM92 dual downlink with accidental coincidences |
 | Finite key | Decoy BB84 finite-key length of a whole pass (Lim et al. 2014, ε_sec / ε_cor) |
 | Passes | Coarse scan + bisection (AOS/LOS) + golden section (TCA), 0.1 s; solar illumination per pass |
+| Sky radiance | CIE S 011 standard clear skies; spherical single-scattering radiative transfer (Rayleigh + Henyey–Greenstein aerosol, Earth shadow) |
+| Detectors | Non-paralyzable / paralyzable dead time, saturation, afterpulsing (BBM92) |
+| Campaigns | Multi-satellite × multi-station contact prediction, conflict-free scheduling (weighted interval DP / greedy), daily key accumulation, Walker constellations |
+| Engine | Fully vectorised: one SGP4 array call per pass, ~25× faster than v0.6 with identical outputs |
 
 Full derivations and citations: [`docs/physics.md`](docs/physics.md).
 
@@ -217,6 +275,7 @@ Full derivations and citations: [`docs/physics.md`](docs/physics.md).
 * `docs/examples/03_protocols_passes_and_qec.ipynb`: dark-pass planning, decoy BB84 and BBM92, and a decoded QEC memory over a pass
 * `docs/examples/04_validation_finite_key_and_night_sky.ipynb`: Micius validation, finite-key block sizes, aperture averaging and moonlight
 * `docs/examples/05_real_orbit_validation_sota_and_micius_campaign.ipynb`: SOCRATES/SOTA clock Doppler, the 23-orbit Micius campaign, and the measured decoy statistics
+* `docs/examples/06_constellations_sky_radiance_and_detectors.ipynb`: campaign planning with a Walker constellation, sun-angle sky models, and BBM92 detector saturation
 * `examples/demo.py`: a script that runs every step from TLE to the exports
 
 ## Validation against three real experiments (historical Space-Track orbits)
@@ -327,16 +386,21 @@ the LaTeX source compiles with `tectonic paper/orbitq.tex`.
 
 ## Known limitations
 
-* The background rate is a scaled reference model, not a radiative-transfer
-  computation. Moonlight uses a V-band model (KS91) scaled by λ⁻⁴. The daytime
-  sun–satellite angle is not modelled.
+* The radiative-transfer sky is single-scattering with a first-order
+  multiple-scattering correction. Deep twilight (sun below −6°) falls back to the
+  empirical curve, and there is no ground albedo, polarisation or clouds. Turbid or
+  cloudy skies need DISORT or libRadtran. Moonlight uses a V-band model (KS91)
+  scaled by λ⁻⁴.
+* With one terminal per satellite, the campaign scheduler is a greedy heuristic,
+  because that coupled problem is NP-hard. It is not guaranteed optimal.
 * Default clear-sky losses are optimistic: against Micius they overpredict
   counts by about 3× until `extinction_per_km` is calibrated. Receiver
   coupling loss is available (`receiver_coupling=`), but it is off by default
   because the field stops of real receivers are rarely published.
 * Finite-key analysis covers decoy BB84 (Lim et al. 2014) and BBM92 (Tomamichel et al.
   2012), with one block per pass. Ideal single-photon BB84 rates are asymptotic. The BBM92
-  model ignores detector dead time and assumes the source is in the satellite. Its finite-key
+  model assumes the source is in the satellite. Dead time (§23) is a per-station
+  mean-field model with no timing correlations. Its finite-key
   bound assumes fair sampling and does not reproduce the low-QBER end of Yin et al.'s
   ED Fig. 4, whose extra terms are not published.
 * SGP4 accuracy degrades over days to weeks away from the TLE epoch, so use fresh
@@ -353,22 +417,24 @@ the LaTeX source compiles with `tectonic paper/orbitq.tex`.
 
 ```text
 src/orbitq/
-├── cli.py          # Typer CLI (simulate / passes / export / benchmark / validate / stations)
+├── cli.py          # Typer CLI (simulate / passes / plan / export / benchmark / validate / stations)
 ├── models.py       # Pydantic models (Station, Config, PassResult)
 ├── propagation.py  # SGP4 orbital math + pass geometry
 ├── atmosphere.py   # Turbulence & attenuation models
 ├── turbulence.py   # Receiver coupling (field stop / SMF), tilt, beam wander, site r0
-├── channel.py      # Quantum mapping (eta, p_err) + BB84 / decoy / BBM92 key rates
+├── channel.py      # Quantum mapping (eta, p_err) + BB84 / decoy / BBM92 key rates, dead time
+├── constellation.py # Multi-satellite × multi-station planning, scheduling, Walker TLEs
 ├── exporters.py    # CSV / Qiskit / Stim export + Stim circuit injection
 ├── finite_key.py   # Finite-key decoy BB84 (Lim 2014) + BBM92 (Tomamichel 2012)
 ├── passes.py       # Pass prediction (AOS / TCA / LOS, illumination)
 ├── presets.py      # Published experiments: Micius QKD (+campaign), Micius entanglement, SOTA
 ├── solar.py        # Sun & moon position, twilight + moonlight sky background
+├── skyradiance.py  # CIE standard skies + radiative-transfer sky radiance
 └── data/historical_tles.json  # Space-Track element sets used by the validations
 scripts/fetch_historical_tles.py  # Rebuilds data/historical_tles.json from the public archive
 scripts/build_api_docs.py         # Generates the pdoc API reference into docs/api/
-tests/              # 477 unit, property, validation & integration tests (Python 3.10–3.13)
-docs/physics.md     # Equations & literature citations (28 references)
+tests/              # 545 unit, property, validation & integration tests (Python 3.10–3.13)
+docs/physics.md     # Equations & literature citations (41 references)
 paper/              # IEEE-style software paper (orbitq.tex/pdf) + JOSS-style paper.md
 ```
 

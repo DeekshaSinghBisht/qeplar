@@ -414,16 +414,21 @@ scintillation strengths (per-realisation processing).}
 % ---------------------------------------------------------------------------
 \section{Limitations and Outlook}
 
-OrbitQ~0.5 deliberately favours transparent, first-order models. The background
-is a scaled reference model rather than radiative transfer; moonlight uses a
-V-band model scaled to the NIR, and the daytime sun--target separation is not
-included. The Micius comparison shows that default clear-sky losses are
+OrbitQ~0.7 deliberately favours transparent, first-order models. The daylight
+sky toward the satellite comes from CIE standard skies or from single-scattering
+radiative transfer with the Earth's shadow and a first-order multiple-scattering
+correction; deep twilight falls back to an empirical curve, and moonlight uses a
+V-band model scaled to the NIR. The Micius comparison shows that default clear-sky losses are
 optimistic by $\sim\!3\times$ and should be calibrated per site. Even after
 calibration, absolute rates are about \SI{2}{dB} optimistic out of sample, for
 both Micius payloads. Receiver coupling requires the field stop, which is rarely
 published. Finite-key analysis covers decoy
-BB84 only, and the BBM92 model ignores detector dead time. Planned extensions
-are uplink and Bell-test (E91/CHSH) modes and multi-satellite scheduling.
+BB84 and BBM92; detector dead time and afterpulsing enter the BBM92 model as a
+mean-field correction. A constellation planner schedules many satellites over
+many stations (exactly per station, greedily when satellite terminals are
+shared), and the vectorised engine simulates a one-hour pass at \SI{1}{s} steps
+in about \SI{0.03}{s}. Planned extensions are uplink and Bell-test (E91/CHSH)
+modes.
 
 \section{Availability}
 

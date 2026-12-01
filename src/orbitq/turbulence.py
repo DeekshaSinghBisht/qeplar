@@ -58,6 +58,7 @@ def _hv_free(h_asl: np.ndarray, wind_rms_ms: float) -> np.ndarray:
 
 
 @lru_cache(maxsize=64)
+@lru_cache(maxsize=256)
 def _site_moments(station_altitude_m: float, cn2_ground: float, wind_rms_ms: float) -> tuple[float, float]:
     """``(∫Cn² dh, ∫Cn² (h−h_s)² dh)`` from the site to 30 km (SI units)."""
     hs = max(float(station_altitude_m), 0.0)
@@ -67,25 +68,34 @@ def _site_moments(station_altitude_m: float, cn2_ground: float, wind_rms_ms: flo
 
 
 def fried_parameter_site(
-    elevation_deg: float,
+    elevation_deg: float | np.ndarray,
     wavelength_nm: float = 810.0,
     station_altitude_m: float = 0.0,
     cn2_ground: float = 1.0e-14,
     wind_rms_ms: float = 21.0,
-) -> float:
+) -> float | np.ndarray:
     """Slant-path Fried parameter ``r0`` (m) for a site at ``station_altitude_m``.
 
     ``r0 = [0.423 k² sec ζ ∫_{h_s}^{∞} Cn²(h) dh]^{-3/5}``. Here the
     Hufnagel–Valley free-atmosphere terms use altitude above sea level, and
     the surface layer uses height above the site. With ``station_altitude_m=0``
-    this equals :func:`orbitq.atmosphere.fried_parameter`.
+    this equals :func:`orbitq.atmosphere.fried_parameter`. Accepts an
+    array of elevations (returns 0 at or below the horizon).
     """
-    if elevation_deg <= 0.0:
-        return 0.0
+    if np.ndim(elevation_deg) == 0:
+        if elevation_deg <= 0.0:
+            return 0.0
+        mu0, _ = _site_moments(station_altitude_m, cn2_ground, wind_rms_ms)
+        k = 2.0 * math.pi / (wavelength_nm * 1e-9)
+        sec_z = 1.0 / math.sin(math.radians(elevation_deg))
+        return float((0.423 * k**2 * sec_z * mu0) ** (-3.0 / 5.0))
+    el = np.asarray(elevation_deg, dtype=float)
     mu0, _ = _site_moments(station_altitude_m, cn2_ground, wind_rms_ms)
     k = 2.0 * math.pi / (wavelength_nm * 1e-9)
-    sec_z = 1.0 / math.sin(math.radians(elevation_deg))
-    return float((0.423 * k**2 * sec_z * mu0) ** (-3.0 / 5.0))
+    up = el > 0.0
+    out = np.zeros_like(el)
+    out[up] = (0.423 * k**2 / np.sin(np.radians(el[up])) * mu0) ** (-3.0 / 5.0)
+    return out
 
 
 # --------------------------------------------------------------------------- tilt, wander
@@ -126,7 +136,7 @@ def beam_wander_uplink_m2(
     of ~4 m (~6 µrad), comparable to the diffraction spread. This is
     why uplinks lose 10–20 dB more than downlinks.
     """
-    r0 = fried_parameter_site(elevation_deg, wavelength_nm, station_altitude_m, cn2_ground, wind_rms_ms)
+    r0 = float(fried_parameter_site(elevation_deg, wavelength_nm, station_altitude_m, cn2_ground, wind_rms_ms))
     if r0 <= 0.0:
         return float("inf")
     lam = wavelength_nm * 1e-9
@@ -261,6 +271,50 @@ def encircled_energy(
     integral = float(_trapezoid(otf * _bessel_j1(2.0 * math.pi * radius_rad * f), f))
     ee = 2.0 * math.pi * radius_rad * integral
     return float(min(max(ee, 0.0), 1.0))
+
+
+def encircled_energy_array(
+    radius_rad: float,
+    telescope_diameter_m: float,
+    r0_m: np.ndarray,
+    wavelength_nm: float = 810.0,
+    tilt_corrected: bool = True,
+    residual_jitter_rad: float = 0.0,
+    obscuration: float = 0.0,
+    n_freq: int = 2048,
+    chunk: int = 256,
+) -> np.ndarray:
+    """:func:`encircled_energy` for an array of Fried parameters (same grid, identical results).
+
+    The pupil OTF, jitter OTF and Bessel kernel do not depend on ``r0``, so
+    they are computed once and only the turbulence OTF is evaluated per
+    element (in chunks of ``chunk`` rows). ``r0 <= 0`` gives 0.
+    """
+    r0 = np.asarray(r0_m, dtype=float)
+    out = np.zeros(r0.shape)
+    if radius_rad <= 0.0 or r0.size == 0:
+        return out
+    lam = wavelength_nm * 1e-9
+    fc = telescope_diameter_m / lam
+    n = int(min(max(n_freq, 64.0 * radius_rad * fc + 1.0), 4_000_000))
+    f = np.linspace(0.0, fc, n)
+    x = f / fc
+    base = _telescope_otf(x, obscuration)
+    if residual_jitter_rad > 0.0:
+        base = base * np.exp(-2.0 * math.pi**2 * residual_jitter_rad**2 * f**2)
+    kernel = base * _bessel_j1(2.0 * math.pi * radius_rad * f)
+    shape = 3.44 * (lam * f) ** (5.0 / 3.0)
+    if tilt_corrected:
+        shape = shape * (1.0 - x ** (1.0 / 3.0))
+    flat = r0.ravel()
+    res = np.zeros(flat.size)
+    valid = np.flatnonzero(flat > 0.0)
+    rows = max(1, min(chunk, int(2.0e7 // max(n, 1))))
+    for start in range(0, valid.size, rows):
+        idx = valid[start:start + rows]
+        otf = np.exp(-np.outer(flat[idx] ** (-5.0 / 3.0), shape)) * kernel
+        res[idx] = 2.0 * math.pi * radius_rad * np.asarray(_trapezoid(otf, f, axis=1))
+    return np.clip(res, 0.0, 1.0).reshape(r0.shape)
 
 
 def field_stop_coupling(
