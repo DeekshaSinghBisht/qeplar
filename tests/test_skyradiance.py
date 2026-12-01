@@ -19,6 +19,7 @@ from qeplar import (
     sky_radiance_rt,
     solar_spectral_irradiance,
 )
+from qeplar.atmosphere import _trapezoid
 from qeplar.skyradiance import (
     CIE_SKY_TYPES,
     NIGHT_SKY_RADIANCE_REF,
@@ -56,8 +57,7 @@ def test_rayleigh_and_aerosol_depths():
 @pytest.mark.parametrize("phase", [rayleigh_phase, lambda c: henyey_greenstein(c, 0.7)])
 def test_phase_functions_normalised(phase):
     mu = np.linspace(-1.0, 1.0, 200001)
-    integral = 2.0 * math.pi * np.trapezoid(phase(mu), mu) if hasattr(np, "trapezoid") else \
-        2.0 * math.pi * np.trapz(phase(mu), mu)
+    integral = 2.0 * math.pi * _trapezoid(phase(mu), mu)
     assert integral == pytest.approx(1.0, rel=1e-4)
 
 

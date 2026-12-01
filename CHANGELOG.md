@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.3 — 2026-12-01
+
+### Fixed
+These fixes come from the first CI run on GitHub, which installs the newest dependencies.
+- **NumPy 2.4+ removed `np.trapz`.** mypy failed on the fallback name. The integrator is now
+  imported as `numpy.trapezoid`, falling back to `numpy.trapz` only on NumPy < 2.0. Runtime
+  behaviour was already correct.
+- **NumPy 2.2 shape-typed stubs:** a mypy assignment error in `simulate_pass_arrays` (Python
+  3.10 job) is fixed with an explicit `np.ndarray` annotation.
+- **GitHub Actions:** updated to the Node 24 releases (checkout v7, setup-python v7,
+  upload-artifact v7, download-artifact v8, upload-pages-artifact v5, deploy-pages v5). This
+  removes the Node 20 deprecation warnings. The Pages deploy job now also requests
+  `actions: read`.
+- Checked locally against the CI matrix (fresh, latest dependencies): ruff and mypy are clean
+  on Python 3.10–3.13 with NumPy 2.2–2.5. Tests: 638 passed, 4 skipped (optional extras that
+  CI does not install). The benchmark, docs and build/smoke jobs also pass.
+
 ## 0.8.2 — 2026-12-01
 
 ### Changed

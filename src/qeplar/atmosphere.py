@@ -19,8 +19,11 @@ import math
 
 import numpy as np
 
-# NumPy ≥ 2.0 renamed trapz → trapezoid; support both.
-_trapezoid = getattr(np, "trapezoid", None) or np.trapz
+# NumPy 2.0 renamed trapz → trapezoid and NumPy 2.4 removed trapz; support both.
+try:
+    from numpy import trapezoid as _trapezoid
+except ImportError:  # pragma: no cover - NumPy < 2.0
+    from numpy import trapz as _trapezoid  # type: ignore[attr-defined,no-redef,unused-ignore]
 
 # ---------------------------------------------------------------------------
 # Airmass & extinction

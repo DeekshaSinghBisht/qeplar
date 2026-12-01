@@ -509,7 +509,7 @@ def simulate_pass_arrays(
 
     n_steps = int(duration_s / step_s) + 1
     g = pass_geometry_array(sat, station, start_time_utc, n_steps, step_s, wavelength_nm)
-    idx = np.arange(n_steps)
+    idx: np.ndarray = np.arange(n_steps)
     if min_elevation_deg is not None:
         idx = idx[g["elevation_deg"] >= min_elevation_deg]
     if idx.size == 0:

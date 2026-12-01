@@ -13,9 +13,9 @@ jobs:
       matrix:
         python-version: ["3.10", "3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install package
@@ -37,7 +37,7 @@ jobs:
           r = ET.parse("coverage.xml").getroot()
           print(f"## Coverage\n\nLines {100*float(r.get('line-rate')):.1f}% · branches {100*float(r.get('branch-rate')):.1f}%")
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.python-version == '3.12'
         with:
           name: coverage
@@ -49,8 +49,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install
@@ -61,7 +61,7 @@ jobs:
         run: |
           python benchmarks/run_benchmarks.py --repeat 5 -o bench.json \
             --check benchmarks/baseline.json --tolerance 3 --markdown
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: benchmarks
           path: bench.json
@@ -70,8 +70,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install
@@ -79,7 +79,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[docs]"
       - name: Fetch the coverage badge from the test job
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: coverage
           path: cov
@@ -88,7 +88,7 @@ jobs:
         run: mkdocs build --strict -d site
       - name: Build the API reference (pdoc) into site/api
         run: python scripts/build_api_docs.py -o site/api
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
@@ -97,6 +97,7 @@ jobs:
     needs: [test, docs]
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       pages: write
       id-token: write
     environment:
@@ -104,14 +105,14 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
   build:
     runs-on: ubuntu-latest
     needs: test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Build sdist and wheel
@@ -131,7 +132,7 @@ jobs:
           /tmp/venv/bin/qeplar validate sota
           /tmp/venv/bin/qeplar validate micius
           /tmp/venv/bin/qeplar validate yin2020
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/

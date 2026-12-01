@@ -10,7 +10,7 @@ type: software
 authors:
   - given-names: "Deeksha Singh"
     family-names: "Bisht"
-version: 0.8.2
+version: 0.8.3
 date-released: "2026-12-01"
 license: MIT
 repository-code: "https://github.com/DeekshaSinghBisht/qeplar"
