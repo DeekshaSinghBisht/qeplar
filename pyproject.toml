@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "orbitq"
-version = "0.5.0"
+version = "0.6.0"
 description = "OrbitQ: Space-quantum channel simulation — TLE orbital propagation to quantum noise models"
 readme = "README.md"
 license = "MIT"
@@ -38,12 +38,14 @@ qiskit = ["qiskit>=1.0", "qiskit-aer>=0.13"]
 stim = ["stim>=1.12", "pymatching>=2.0"]
 skyfield = ["skyfield>=1.45"]
 analysis = ["pandas>=2.0", "matplotlib>=3.7"]
+docs = ["pdoc>=14"]
 dev = [
     "pytest>=7.4",
     "pytest-cov>=4.1",
     "hypothesis>=6.100",
     "ruff>=0.1",
     "mypy>=1.8",
+    "pdoc>=14",
 ]
 all = [
     "qiskit>=1.0",
@@ -61,7 +63,7 @@ all = [
 [project.urls]
 Homepage = "https://github.com/orbitq/orbitq"
 Repository = "https://github.com/orbitq/orbitq"
-Documentation = "https://github.com/orbitq/orbitq/blob/main/docs/physics.md"
+Documentation = "https://orbitq.github.io/orbitq/"
 Issues = "https://github.com/orbitq/orbitq/issues"
 Changelog = "https://github.com/orbitq/orbitq/blob/main/CHANGELOG.md"
 

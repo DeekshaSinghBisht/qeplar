@@ -737,6 +737,73 @@ This is the same size and sign as the Micius QKD campaign median (×1.75,
 and the published 82 dB maximum shows low-elevation losses that the
 clear-sky model misses.
 
+
+## 21. Finite-key BBM92 (Tomamichel et al. 2012) and the Yin 2020 key (v0.6)
+
+An entanglement-based protocol needs no decoy states. Its finite-size
+penalty comes only from estimating the phase error out of a finite sample.
+`orbitq.finite_key` uses the composable bound of Tomamichel, Lim, Gisin &
+Renner [28], Eq. (2), which holds against coherent attacks:
+
+$$\ell = n\,[1 - h(Q + \mu)] - \mathrm{leak_{EC}}
+        - \log_2\frac{2}{\varepsilon_{\rm sec}^2\,\varepsilon_{\rm cor}},\qquad
+  \mu = \sqrt{\frac{n+k}{nk}\,\frac{k+1}{k}\,\ln\frac{2}{\varepsilon_{\rm sec}}}$$
+
+Here $n$ is the number of raw-key events and $k$ the number of test events
+whose error rate $Q$ bounds the phase error. Error correction leaks
+$\mathrm{leak_{EC}} = f_{\rm EC}\,n\,h(Q_{\rm key})$. The bound assumes
+fair sampling (basis-independent detection efficiency), which Yin et al.
+enforce with filtering and detector monitoring [14].
+
+Three entry points:
+
+- `bbm92_finite_key_length(n_key, n_test, errors_test, ...)` implements the
+  original TLGR protocol: one key basis plus a disclosed test basis.
+- `bbm92_symmetric_finite_key(n_sifted, errors, ...)` uses both bases as
+  key. Each half is a TLGR block whose phase error is sampled from the
+  other basis's bit errors, which error correction reveals anyway. Each
+  block gets ε/2, so by composability the total key is
+  (ε_sec + ε_cor)-secure. The Micius analyses use this structure.
+- `bbm92_pass_finite_key(results_a, results_b, ...)` integrates the
+  coincidences of two simulated passes (§11) into one block. The CLI
+  equivalent is `orbitq benchmark --protocol bbm92 --finite-key`.
+
+**Check against Yin et al. 2020 [14].** The paper reports 6,208 sifted
+events in 3,100 s at QBER 4.5 %, which gave 372 secure bits (0.12 bit/s).
+Its ED Fig. 4 puts the zero-key threshold at ≈6.0 % for that block. Applying
+`bbm92_symmetric_finite_key` to the same numbers gives:
+
+| f_EC | ε = 1e-10 | ε = 1e-9 | threshold (ε = 1e-9) |
+|---|---|---|---|
+| 1.00 | 268 bits | **375 bits** | 5.4 % |
+| 1.05 | 186 | 293 | 5.2 % |
+| 1.10 | 103 | 210 | 5.0 % |
+| 1.16 | 5 | 112 | 4.8 % |
+
+- The published key is reproduced only at the optimistic corner
+  (f_EC → 1, ε = 1e-9). Every other setting gives less. OrbitQ's bound is
+  therefore at least as conservative as the published analysis, whose exact
+  ε and leakage the paper does not state.
+- Finite size dominates. The asymptotic key for the same data is 2,921 bits,
+  eight times the finite key.
+- The single-key-basis TLGR variant gives 150 bits (f = 1, ε = 1e-10), so
+  using both bases matters at this block size.
+- At the published N, no (f, ε) pair reproduces the low-QBER end of ED
+  Fig. 4. The figure gives 0.58 bit/s at Q → 0, but the bound gives
+  0.9 bit/s. The paper's analysis must contain extra terms it does not
+  describe, so OrbitQ does not fit that curve.
+
+**Forward prediction.** The model coincidence rate of the Fig. 2 pass
+(2018 offset, 5.9 M pairs/s) is 2.25 Hz. Over 3,100 s that gives 3,495
+sifted events, ×0.56 of the published count (−2.5 dB). Too few events
+remain to give any key at 4.5 % QBER. The sign and size match the
+Fig. 2b trace, whose measured attenuation lies 3–4 dB below the model at
+mid-pass (§20b): the 2018 two-link passes did better than two typical
+single links. This is the opposite sign to the 2017 coincidence rate (§20c).
+Taken together, the model's uncertainty for an *individual* entanglement
+experiment is about ±2.5 dB in two-link loss. Near the finite-key
+threshold, that alone decides whether a key exists.
+
 ## References
 
 [1] D. S. Vallado, *Fundamentals of Astrodynamics and Applications*,
@@ -844,3 +911,6 @@ doi:10.1038/nphoton.2017.107
 
 [27] G. A. Tyler, "Bandwidth considerations for tracking through
      turbulence," *J. Opt. Soc. Am. A* **11**, 358–367 (1994).
+
+[28] M. Tomamichel, C. C. W. Lim, N. Gisin & R. Renner, "Tight finite-key
+     analysis for quantum cryptography," *Nat. Commun.* **3**, 634 (2012).

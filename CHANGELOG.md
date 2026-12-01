@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.6.0 — 2026-11-30
+
+### Added
+- **Finite-key BBM92** (Tomamichel, Lim, Gisin & Renner, Nat. Commun. 3, 634, 2012), secure
+  against coherent attacks:
+  - `bbm92_finite_key_length(n_key, n_test, errors_test, errors_key=None, eps_sec, eps_cor, f_ec)`
+    for one key basis plus a disclosed test basis;
+  - `bbm92_symmetric_finite_key(n_sifted, errors, ...)` for both bases as key, each phase error
+    sampled from the other basis, with ε/2 per block (composable);
+  - `bbm92_pass_finite_key(results_a, results_b, ...)` for a whole dual-downlink pass
+    (symmetric by default, or with `p_key_basis=` for an asymmetric split);
+  - the `BBM92FiniteKeyResult` model.
+- `orbitq benchmark --protocol bbm92 --finite-key` (the option was decoy-only before).
+- `presets.YIN_2020_FINITE_KEY` and `presets.yin2020_finite_key_check()`. The finite-key table
+  is now part of `orbitq validate yin2020`. With the published 6,208 sifted events at 4.5 % QBER,
+  OrbitQ gives 375 bits (f_EC = 1, ε = 10⁻⁹) vs 372 published, and 103–293 bits for
+  f_EC = 1.05–1.1. The zero-key threshold is 5.0–5.4 % vs ≈6.0 %.
+- **Generated API reference**: `scripts/build_api_docs.py` (pdoc, one page per module, search),
+  the `docs` extra, a CI `docs` job, and GitHub Pages deployment from `main`. The package
+  docstring is now a landing page with a runnable quickstart and a module map.
+- physics.md §21 and reference [28]. 32 new tests (477 total).
+
+### Findings
+- Forward prediction for Yin 2020: the Fig. 2 pass coincidence rate (2.25 Hz) gives 3,495 sifted
+  events in 3,100 s, ×0.56 of the published count. That is too few for a key at 4.5 % QBER. It has
+  the opposite sign to the 2017 coincidence rate (×1.53), which puts the model uncertainty for a
+  single entanglement experiment at about ±2.5 dB of two-link loss.
+
 ## 0.5.0 — 2026-11-30
 
 ### Added

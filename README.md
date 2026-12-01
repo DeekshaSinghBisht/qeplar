@@ -28,6 +28,15 @@ pip install -e ".[dev]"
 
 Requires Python 3.10+.
 
+## Documentation
+
+* **API reference** (generated with pdoc, one page per module and full-text search).
+  Build it locally with `pip install -e ".[docs]" && python scripts/build_api_docs.py`
+  and open `docs/api/index.html`. CI publishes it to GitHub Pages from `main`.
+* **Physics and validation:** [`docs/physics.md`](docs/physics.md) has the equations,
+  approximations and 28 references.
+* **Tutorials:** the notebooks in [`docs/examples/`](docs/examples).
+
 ## Quickstart (CLI)
 
 ```bash
@@ -268,10 +277,21 @@ hardware generation (the system loss) is fitted. Everything else is predicted:
 | Two-link attenuation, 2017 pass (min) | 64 dB | 64.1 dB |
 | Coincidence rate, 2017 pass | 1.1 Hz | 1.69 Hz (×1.53) |
 | Two-link attenuation, Fig. 2 pass (start / min / end) | 71 / 57 / 69.5 dB | 70.1 / 61.1 / 72.9 dB |
+| Finite key from the published 6,208 sifted events, QBER 4.5 % (v0.6) | 372 bits | 375 bits (f_EC = 1, ε = 10⁻⁹); 103–293 bits for f_EC = 1.05–1.1 |
+| Zero-key QBER threshold at that block size | ≈6.0 % | 5.0–5.4 % |
 
 The range dependence holds to a few tenths of a dB. Absolute rates come out ~2 dB optimistic,
 the same sign and size as the Micius QKD campaign. The Fig. 2 minimum is 4 dB deeper than
 OrbitQ predicts.
+
+**Finite-key BBM92 (v0.6).** `orbitq.finite_key` implements the composable bound of
+Tomamichel et al. (Nat. Commun. 2012), in two forms: single key basis, or both bases with
+cross-sampled phase error (`bbm92_symmetric_finite_key`). The CLI has
+`orbitq benchmark --protocol bbm92 --input-b B.csv --finite-key`. On Yin et al.'s published data
+it reproduces the 372-bit key only at the optimistic corner, and gives less everywhere else, so it
+is never more optimistic than the paper. A forward prediction from the Fig. 2 pass gives ×0.56 of
+the published sifted count. That is too few events for a key, which shows how strongly the
+finite-key regime amplifies a 2.5 dB modelling uncertainty.
 
 **Turbulence coupling (v0.5).** `simulate_pass(receiver_coupling="field_stop" | "smf")`
 adds focal-plane coupling loss from the Kolmogorov OTF (elevation-dependent, site-referenced
@@ -280,7 +300,7 @@ with a 20 µrad field stop and a refitted extinction changes the median ratio fr
 and the scatter from ×1.44 to ×1.43. The gap is therefore **not** missing elevation physics. The
 calibration night (19 Dec) was simply the best of the 12 nights relative to the model.
 
-Details are in [`docs/physics.md` §16–20](docs/physics.md).
+Details are in [`docs/physics.md` §16–21](docs/physics.md).
 
 ## Validation & software paper
 
@@ -302,6 +322,7 @@ the LaTeX source compiles with `tectonic paper/orbitq.tex`.
 | SOCRATES/SOTA pass (Takenaka et al. 2017) | TCA +0.1 s, range 0.6 km, clock Doppler 7 Hz |
 | Micius entanglement (Yin et al. 2017, 2020) | single-link shape 0.18–0.25 dB rms; 2017 coincidence rate ×1.53 |
 | BBM92, Micius-like 67 dB dual downlink | 1.2 coincidences/s, QBER 4 %, 0.3 bit/s asymptotic (experiment: 0.12 bit/s finite-key) |
+| Finite-key BBM92 vs Yin et al. 2020 | 375 vs 372 secure bits at f_EC = 1, ε = 10⁻⁹; never above the published value |
 | Pass predictor vs 1 s brute-force scan | same passes, peak elevation within 0.05° |
 
 ## Known limitations
@@ -313,9 +334,11 @@ the LaTeX source compiles with `tectonic paper/orbitq.tex`.
   counts by about 3× until `extinction_per_km` is calibrated. Receiver
   coupling loss is available (`receiver_coupling=`), but it is off by default
   because the field stops of real receivers are rarely published.
-* Finite-key analysis covers decoy BB84 only (Lim et al. 2014, one block per pass).
-  BB84/BBM92 rates are asymptotic. The BBM92 model ignores detector dead time
-  and assumes the source is in the satellite.
+* Finite-key analysis covers decoy BB84 (Lim et al. 2014) and BBM92 (Tomamichel et al.
+  2012), with one block per pass. Ideal single-photon BB84 rates are asymptotic. The BBM92
+  model ignores detector dead time and assumes the source is in the satellite. Its finite-key
+  bound assumes fair sampling and does not reproduce the low-QBER end of Yin et al.'s
+  ED Fig. 4, whose extra terms are not published.
 * SGP4 accuracy degrades over days to weeks away from the TLE epoch, so use fresh
   TLEs from CelesTrak.
 * A one-night calibration does not transfer perfectly. Across 11 further Micius nights
@@ -337,14 +360,15 @@ src/orbitq/
 ├── turbulence.py   # Receiver coupling (field stop / SMF), tilt, beam wander, site r0
 ├── channel.py      # Quantum mapping (eta, p_err) + BB84 / decoy / BBM92 key rates
 ├── exporters.py    # CSV / Qiskit / Stim export + Stim circuit injection
-├── finite_key.py   # Finite-key decoy BB84 (Lim et al. 2014)
+├── finite_key.py   # Finite-key decoy BB84 (Lim 2014) + BBM92 (Tomamichel 2012)
 ├── passes.py       # Pass prediction (AOS / TCA / LOS, illumination)
 ├── presets.py      # Published experiments: Micius QKD (+campaign), Micius entanglement, SOTA
 ├── solar.py        # Sun & moon position, twilight + moonlight sky background
 └── data/historical_tles.json  # Space-Track element sets used by the validations
 scripts/fetch_historical_tles.py  # Rebuilds data/historical_tles.json from the public archive
-tests/              # 445 unit, property, validation & integration tests (Python 3.10–3.13)
-docs/physics.md     # Equations & literature citations (27 references)
+scripts/build_api_docs.py         # Generates the pdoc API reference into docs/api/
+tests/              # 477 unit, property, validation & integration tests (Python 3.10–3.13)
+docs/physics.md     # Equations & literature citations (28 references)
 paper/              # IEEE-style software paper (orbitq.tex/pdf) + JOSS-style paper.md
 ```
 

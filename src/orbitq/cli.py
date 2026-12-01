@@ -30,7 +30,7 @@ from orbitq.exporters import (
     load_pass_csv,
     write_pass_csv,
 )
-from orbitq.finite_key import pass_finite_key
+from orbitq.finite_key import bbm92_pass_finite_key, pass_finite_key
 from orbitq.models import (
     PassResult,
     WeatherProfile,
@@ -307,7 +307,8 @@ def benchmark(
     ),
     finite_key: bool = typer.Option(
         False, "--finite-key",
-        help="Decoy only: finite-key length of the whole pass (Lim et al. 2014, intensities μ/ν/0)",
+        help="Finite-key length of the whole pass: decoy (Lim et al. 2014, intensities μ/ν/0) "
+             "or bbm92 (Tomamichel et al. 2012)",
     ),
     eps_sec: float = typer.Option(
         1e-9, "--eps-sec", min=1e-30, max=0.5, help="Finite-key secrecy parameter ε_sec",
@@ -324,8 +325,8 @@ def benchmark(
         raise typer.BadParameter("--fading is only implemented for --protocol bb84")
     if proto == "decoy" and not 0.0 < nu < mu:
         raise typer.BadParameter("decoy intensities must satisfy 0 < nu < mu")
-    if finite_key and proto != "decoy":
-        raise typer.BadParameter("--finite-key is only implemented for --protocol decoy")
+    if finite_key and proto == "bb84":
+        raise typer.BadParameter("--finite-key is implemented for --protocol decoy and bbm92")
     if proto == "bbm92" and input_b is None:
         raise typer.BadParameter("--protocol bbm92 needs --input-b (second station's CSV)")
     for path in (input_csv, input_b):
@@ -367,7 +368,14 @@ def benchmark(
         fstats = pass_average_skr(results, source_rate_hz=rate, fading=True)
         table.add_row("Mean SKR, fading-averaged (Hz)", f"{fstats['mean_skr_hz']:.4g}")
         table.add_row("Total key bits, fading-averaged", f"{fstats['total_key_bits']:.4g}")
-    if finite_key:
+    if finite_key and proto == "bbm92":
+        fb = bbm92_pass_finite_key(results, results_b or [], pair_rate_hz=rate,
+                                   coincidence_window_s=coincidence_window,
+                                   intrinsic_error=intrinsic_error, eps_sec=eps_sec, eps_cor=eps_sec)
+        table.add_row(f"Finite-key bits (ε_sec=ε_cor={eps_sec:g})", f"{fb.key_length_bits:.4g}")
+        table.add_row("Sifted events", f"{fb.n_sifted:.4g}")
+        table.add_row("QBER / phase-error bound", f"{fb.qber_test:.3%} / {fb.phase_error_bound:.3%}")
+    elif finite_key:
         fk = pass_finite_key(results, pulse_rate_hz=rate, mu=(mu, nu, 0.0), intrinsic_error=intrinsic_error,
                              eps_sec=eps_sec, gate_window_s=gate_window)
         table.add_row(f"Finite-key bits (ε_sec={eps_sec:g})", f"{fk.key_length_bits:.4g}")
@@ -604,6 +612,26 @@ def _validate_yin2020() -> None:
     for name, meas, model, fmt in rows:
         tc.add_row(name, fmt.format(meas), fmt.format(model), f"{model / meas:.2f}")
     console.print(tc)
+    from orbitq.presets import yin2020_finite_key_check
+
+    fk = yin2020_finite_key_check()
+    pub = fk["published"]
+    tf = Table(title=(f"BBM92 finite key: {pub['n_sifted']:,.0f} sifted events, QBER {pub['qber']:.1%}, "
+                      f"{pub['duration_s']:,.0f} s (Yin et al. 2020)"))
+    for col in ("analysis", "f_EC", "ε_sec = ε_cor", "secure bits", "model/published", "zero-key QBER"):
+        tf.add_column(col, justify="right")
+    tf.add_row("published", "—", "—", f"{pub['secure_bits']:.0f}", "1.00", f"≈{pub['threshold_qber']:.1%}",
+               style="bold")
+    for r in fk["grid"]:
+        tf.add_row("OrbitQ (symmetric TLGR)", f"{r['f_ec']:.2f}", f"{r['eps']:.0e}", f"{r['secure_bits']:.0f}",
+                   f"{r['ratio']:.2f}", f"{r['threshold_qber']:.1%}")
+    console.print(tf)
+    console.print(
+        f"Single-key-basis TLGR (f=1.0, ε=1e-10): {fk['tlgr_single_basis_bits']:.0f} bits; asymptotic "
+        f"(no finite-size terms): {fk['asymptotic_bits']:.0f} bits. Forward prediction: the Fig. 2 pass gives "
+        f"{fk['model_coincidence_hz']:.2f} coincidences/s, so {fk['model_n_sifted']:,.0f} sifted events in 3,100 s "
+        f"(×{fk['model_n_ratio']:.2f} of published) and {fk['model_secure_bits']:.0f} secure bits."
+    )
     console.print(
         "[dim]* One constant per epoch (hardware loss) is fitted to ED Fig. 3. Everything else is "
         "predicted: the range dependence (clear-night extinction, no fit), the two-link trace (2018 "

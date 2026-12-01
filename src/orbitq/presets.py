@@ -45,6 +45,7 @@ __all__ = [
     "YIN_2017_MEASURED",
     "YIN_2017_PASS_START_UTC",
     "YIN_2020_FIG2_START_UTC",
+    "YIN_2020_FINITE_KEY",
     "YIN_2020_NIGHTS",
     "YIN_2020_SINGLE_LINK",
     "YIN_2020_TWO_LINK_FIG2",
@@ -61,6 +62,7 @@ __all__ = [
     "sota_2016_comparison",
     "yin2017_coincidence_check",
     "yin2020_delingha_passes",
+    "yin2020_finite_key_check",
     "yin2020_single_link_comparison",
     "yin2020_two_link_check",
 ]
@@ -835,4 +837,70 @@ def yin2017_coincidence_check(offset_db: float | None = None) -> dict[str, float
         "measured_coincidence_rate_hz": meas["coincidence_rate_hz"],
         "measured_min_attenuation_db": meas["two_link_attenuation_db"][0],  # type: ignore[index]
         "measured_max_attenuation_db": meas["two_link_attenuation_db"][1],  # type: ignore[index]
+    }
+
+
+
+#: Yin et al. (2020): published finite-key data. 6,208 compatible-basis
+#: (sifted) events in 3,100 s of data at QBER 4.5 % gave 372 secure bits
+#: (0.12 bit/s); ED Fig. 4 shows that a positive key needs QBER ≲ 6.0 %.
+YIN_2020_FINITE_KEY: dict[str, float] = {
+    "n_sifted": 6208.0,
+    "qber": 0.045,
+    "secure_bits": 372.0,
+    "rate_bps": 0.12,
+    "duration_s": 3100.0,
+    "threshold_qber": 0.060,
+}
+
+
+def yin2020_finite_key_check(
+    f_ec_values: tuple[float, ...] = (1.0, 1.05, 1.1, 1.16),
+    eps_values: tuple[float, ...] = (1e-10, 1e-9),
+) -> dict[str, Any]:
+    """Compare OrbitQ's BBM92 finite-key bound with Yin et al. (2020).
+
+    *Analysis check.* The published 6,208 sifted events at 4.5 % QBER go
+    through :func:`orbitq.finite_key.bbm92_symmetric_finite_key` for each
+    error-correction efficiency ``f_ec`` and total ``ε`` (ε_sec = ε_cor).
+    This gives the secure bits and the zero-key QBER threshold at that block
+    size (paper: 372 bits, ≈6.0 %). The single-key-basis TLGR variant is
+    reported for reference.
+
+    *Forward prediction.* The model coincidence rate of the Fig. 2 pass
+    (2018 hardware offset, 5.9 M pairs/s), integrated over 3,100 s, gives
+    OrbitQ's own sifted count and the key it implies.
+    """
+    from orbitq.finite_key import _h2, bbm92_finite_key_length, bbm92_symmetric_finite_key
+
+    pub = YIN_2020_FINITE_KEY
+    n, q = pub["n_sifted"], pub["qber"]
+
+    def threshold(n_s: float, f: float, eps: float) -> float:
+        for i in range(200, 1100):
+            if bbm92_symmetric_finite_key(n_s, i / 10000.0 * n_s, eps, eps, f).key_length_bits <= 0.0:
+                return i / 10000.0
+        return float("nan")
+
+    grid = []
+    for eps in eps_values:
+        for f in f_ec_values:
+            bits = bbm92_symmetric_finite_key(n, q * n, eps, eps, f).key_length_bits
+            grid.append({"f_ec": f, "eps": eps, "secure_bits": bits, "ratio": bits / pub["secure_bits"],
+                         "threshold_qber": threshold(n, f, eps)})
+    tlgr = bbm92_finite_key_length(0.5 * n, 0.5 * n, 0.5 * q * n, None, 1e-10, 1e-10, 1.0).key_length_bits
+    asym = n * max(1.0 - 2.0 * _h2(q), 0.0)
+
+    offset = yin2020_single_link_comparison()["current"]["offset_db"]
+    tle = historical_tle("micius_2018-11-29")
+    dur2 = YIN_2020_TWO_LINK_FIG2["duration_s"]
+    nan = _yin_link(tle, "nanshan", YIN_2020_FIG2_START_UTC, dur2, 1.0, None, -90.0)
+    dlh = _yin_link(tle, "delingha", YIN_2020_FIG2_START_UTC, dur2, 1.0, None, -90.0)
+    rate = YIN_ENTANGLEMENT["pair_rate_hz"] * statistics.fmean(
+        10.0 ** (-(a[2] + b[2] + 2.0 * offset) / 10.0) for a, b in zip(nan, dlh))
+    n_pred = 0.5 * rate * pub["duration_s"]
+    return {
+        "published": dict(pub), "grid": grid, "tlgr_single_basis_bits": tlgr, "asymptotic_bits": asym,
+        "model_coincidence_hz": rate, "model_n_sifted": n_pred, "model_n_ratio": n_pred / n,
+        "model_secure_bits": bbm92_symmetric_finite_key(n_pred, q * n_pred, 1e-9, 1e-9, 1.0).key_length_bits,
     }

@@ -15,3 +15,6 @@ paper/de421.bsp
 paper/*.aux
 paper/*.log
 paper/*.out
+
+# generated API reference (python scripts/build_api_docs.py)
+docs/api/

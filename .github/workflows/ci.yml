@@ -29,6 +29,36 @@ jobs:
       - name: Run tests
         run: pytest --cov=orbitq --cov-report=term-missing
 
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the API reference (pdoc)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[docs]"
+          python scripts/build_api_docs.py -o site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy-docs:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, docs]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
   build:
     runs-on: ubuntu-latest
     needs: test
@@ -53,6 +83,7 @@ jobs:
           # package data (historical TLEs) must be inside the wheel
           /tmp/venv/bin/orbitq validate sota
           /tmp/venv/bin/orbitq validate micius
+          /tmp/venv/bin/orbitq validate yin2020
       - uses: actions/upload-artifact@v4
         with:
           name: dist

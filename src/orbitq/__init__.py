@@ -1,17 +1,42 @@
-"""OrbitQ — Space-quantum channel simulation library.
+"""OrbitQ: a satellite quantum-channel simulator.
 
-Bridges astrodynamics (TLE/SGP4 orbital propagation) and quantum
-information theory (transmittance, background noise, depolarizing
-error models) for satellite QKD and entanglement-distribution
+OrbitQ connects astrodynamics (TLE/SGP4 orbital propagation) with quantum
+information theory. It turns transmittance, background noise and depolarizing
+error models into inputs for satellite QKD and entanglement-distribution
 network design.
 
 Quickstart
 ----------
->>> from orbitq import GroundStation, simulate_pass
->>> station = GroundStation(name="Matera", latitude_deg=40.65, longitude_deg=16.70)
->>> results = simulate_pass(tle_lines=ISS_TLE, station=station, duration_s=600)
->>> results[0].transmittance_eta  # quantum channel transmittance
-0.0012
+```python
+from datetime import datetime, timezone
+from orbitq import find_passes, get_builtin_station, simulate_pass, pass_protocol_stats
+
+tle = ("1 25544U 98067A   24001.50000000  .00016717  00000-0  10270-3 0  9000",
+       "2 25544  51.6400 208.9163 0006703  69.9862  25.2906 15.49560532    10")
+station = get_builtin_station("matera")
+window = find_passes(tle, station, datetime(2024, 1, 1, tzinfo=timezone.utc))[0]
+results = simulate_pass(tle, station, duration_s=window.duration_s, start_time_utc=window.aos_utc)
+print(pass_protocol_stats(results, "decoy")["total_key_bits"])
+```
+
+Module map
+----------
+| Module | Contents |
+|---|---|
+| `orbitq.propagation` | SGP4 propagation, pass geometry, `simulate_pass` |
+| `orbitq.passes` | visibility windows (`find_passes`) |
+| `orbitq.atmosphere` | Beer–Lambert, Hufnagel–Valley C_n², Fried parameter, scintillation, link budget |
+| `orbitq.turbulence` | receiver-side coupling (field stop, single-mode fibre), beam wander |
+| `orbitq.solar` | sun and moon positions, sky background |
+| `orbitq.channel` | η → QBER/depolarization; BB84, decoy BB84 and BBM92 key rates |
+| `orbitq.finite_key` | composable finite-key bounds: decoy BB84 (Lim 2014), BBM92 (Tomamichel 2012) |
+| `orbitq.exporters` | CSV, Qiskit Aer `NoiseModel`, Stim schedules and circuit injection |
+| `orbitq.presets` | published experiments (Micius 2017, SOTA, Yin 2017/2020) driven by real TLEs |
+| `orbitq.models` | Pydantic input/output models |
+| `orbitq.cli` | the `orbitq` command-line tool |
+
+The physics, its approximations and the references are in `docs/physics.md`.
+Everything listed in `__all__` is importable directly from `orbitq`.
 """
 
 from orbitq.atmosphere import (
@@ -58,7 +83,11 @@ from orbitq.exporters import (
     write_pass_csv,
 )
 from orbitq.finite_key import (
+    BBM92FiniteKeyResult,
     FiniteKeyResult,
+    bbm92_finite_key_length,
+    bbm92_pass_finite_key,
+    bbm92_symmetric_finite_key,
     decoy_expected_counts,
     decoy_finite_key,
     lim2014_key_length,
@@ -105,7 +134,7 @@ from orbitq.solar import (
     sun_elevation_deg,
 )
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 __all__ = [
     "MICIUS_2016",
     "MICIUS_2016_FITTED_EXTINCTION",
@@ -113,6 +142,7 @@ __all__ = [
     "MICIUS_CAMPAIGN",
     "SOTA_2016",
     "SOTA_2016_MEASURED",
+    "BBM92FiniteKeyResult",
     "FiniteKeyResult",
     "GroundStation",
     "PassResult",
@@ -125,8 +155,11 @@ __all__ = [
     "background_yield_per_pulse",
     "bb84_secret_key_rate",
     "bb84_secret_key_rate_fading",
+    "bbm92_finite_key_length",
     "bbm92_key_rate",
     "bbm92_parameters",
+    "bbm92_pass_finite_key",
+    "bbm92_symmetric_finite_key",
     "beer_lambert_transmittance",
     "build_qiskit_noise_model",
     "campaign_summary",

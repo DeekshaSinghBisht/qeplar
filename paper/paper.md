@@ -24,7 +24,8 @@ the time series a quantum-information scientist needs. For each time step it
 reports the channel transmittance $\eta(t)$, the background photon rate and
 the resulting depolarising probability. These go through secret-key models
 (BB84, decoy-state BB84 [@ma2005] including the finite-key bound of
-@lim2014, and entanglement-based BBM92). They can also be exported as a
+@lim2014, and entanglement-based BBM92 with the finite-key bound of
+@tomamichel2012). They can also be exported as a
 Qiskit Aer noise model [@qiskit2024] or as a time-resolved Stim noise
 schedule [@gidney2021]. Propagation uses SGP4 [@vallado2006]. The channel
 model includes the following physics:
@@ -86,7 +87,11 @@ and a script to regenerate them.
   - the 2017 Delingha–Lijiang pass is identified from its published ranges
     alone;
   - its coincidence rate is predicted out of sample as 1.69 Hz, against
-    1.1 Hz measured.
+    1.1 Hz measured;
+  - with the published 6,208 sifted events at 4.5 % QBER, the composable
+    BBM92 finite-key bound [@tomamichel2012] gives 375 secure bits
+    ($f_{EC}=1$, $\varepsilon=10^{-9}$), against 372 published, and less
+    for any realistic error-correction efficiency.
 - **SOCRATES/SOTA → NICT Koganei, 5 Aug 2016 [@takenaka2017].** This is an
   independent satellite, station and team:
   - closest approach agrees to 0.1 s and range to 0.6 km;
@@ -97,8 +102,9 @@ and a script to regenerate them.
 
 The software is further checked against Skyfield and JPL DE421 ephemerides,
 the decoy-state benchmark of @ma2005, the finite-key scaling of @lim2014,
+the closed form of the BBM92 bound [@tomamichel2012],
 and statistical tests of the Qiskit and Stim exports against closed-form
-predictions. In total there are 445 automated tests on Python 3.10–3.13.
+predictions. In total there are 477 automated tests on Python 3.10–3.13.
 
 # Limitations
 

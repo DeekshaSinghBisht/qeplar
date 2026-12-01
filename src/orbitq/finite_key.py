@@ -1,4 +1,4 @@
-"""Finite-key security for decoy-state BB84 (Lim et al. 2014).
+"""Finite-key security for decoy-state BB84 (Lim et al. 2014) and BBM92 (Tomamichel et al. 2012).
 
 Implements the composable finite-key bounds of C. C. W. Lim, M. Curty,
 N. Walenta, F. Xu & H. Zbinden, "Concise security bounds for practical
@@ -17,6 +17,18 @@ Two entry points:
 * :func:`decoy_finite_key` / :func:`pass_finite_key` first compute the
   *expected* counts from a channel model (single transmittance or a whole
   simulated pass treated as one block) and then apply the bounds.
+
+Entanglement-based BBM92 needs no decoy states. Its finite-key length follows
+M. Tomamichel, C. C. W. Lim, N. Gisin & R. Renner, "Tight finite-key analysis
+for quantum cryptography", Nat. Commun. 3, 634 (2012), Eq. (2), which holds
+against coherent attacks:
+
+* :func:`bbm92_finite_key_length` takes observed counts and uses one key
+  basis and one disclosed test basis (the original TLGR protocol);
+* :func:`bbm92_symmetric_finite_key` uses all sifted events as key, with
+  each basis's phase error bounded by the other basis's bit errors. These are
+  two TLGR blocks with ε/2 each, composed, as in the Micius experiments;
+* :func:`bbm92_pass_finite_key` takes two simulated passes (dual downlink).
 """
 
 from __future__ import annotations
@@ -28,7 +40,11 @@ import numpy as np
 from pydantic import BaseModel
 
 __all__ = [
+    "BBM92FiniteKeyResult",
     "FiniteKeyResult",
+    "bbm92_finite_key_length",
+    "bbm92_pass_finite_key",
+    "bbm92_symmetric_finite_key",
     "decoy_expected_counts",
     "decoy_finite_key",
     "lim2014_key_length",
@@ -260,3 +276,161 @@ def pass_finite_key(
     c = decoy_expected_counts(eta, pulses, y0, mu, p, q_x, intrinsic_error)
     return lim2014_key_length(c["n_x"], c["n_z"], c["m_z"], float(sum(c["m_x"])),  # type: ignore[arg-type]
                               mu, p, eps_sec, eps_cor, f_ec, n_pulses=float(c["n_pulses"]))  # type: ignore[arg-type]
+
+
+# --------------------------------------------------------------------------- BBM92
+
+
+class BBM92FiniteKeyResult(BaseModel):
+    """Output of the Tomamichel et al. (2012) finite-key analysis."""
+
+    key_length_bits: float
+    n_sifted: float
+    n_key: float
+    n_test: float
+    qber_key: float
+    qber_test: float
+    statistical_deviation: float
+    phase_error_bound: float
+    leak_ec_bits: float
+    eps_sec: float
+    eps_cor: float
+
+
+def bbm92_finite_key_length(
+    n_key: float,
+    n_test: float,
+    errors_test: float,
+    errors_key: float | None = None,
+    eps_sec: float = 1e-10,
+    eps_cor: float = 1e-10,
+    f_ec: float = 1.1,
+) -> BBM92FiniteKeyResult:
+    """Secret-key length of an entanglement-based (BBM92) block.
+
+    Tomamichel, Lim, Gisin & Renner, Nat. Commun. 3, 634 (2012), Eq. (2)::
+
+        ℓ = n [1 − h(Q + μ)] − leak_EC − log2(2 / (ε_sec² ε_cor))
+        μ = sqrt( (n + k)/(n k) · (k + 1)/k · ln(2/ε_sec) )
+
+    Here ``n = n_key`` events (both stations in the key basis) form the raw
+    key, and ``k = n_test`` events (both in the other basis) estimate the
+    phase error, ``Q = errors_test / k``. The term ``Q + μ`` is the
+    sampling-corrected phase-error bound. Error correction leaks
+    ``f_ec · n · h(Q_key)``, with ``Q_key = errors_key / n``; if
+    ``errors_key`` is ``None``, ``Q_key = Q``.
+
+    The bound assumes mutually unbiased bases and basis-independent
+    detection efficiency (fair sampling). Satellite BBM92 receivers are
+    built to guarantee this; see Yin et al. (2020).
+
+    Returns
+    -------
+    BBM92FiniteKeyResult
+        ``key_length_bits`` is ``max(ℓ, 0)``.
+    """
+    if eps_sec <= 0 or eps_cor <= 0:
+        raise ValueError("eps_sec and eps_cor must be positive")
+    if n_key < 0 or n_test < 0 or errors_test < 0:
+        raise ValueError("counts must be non-negative")
+    if f_ec < 1.0:
+        raise ValueError("f_ec must be >= 1 (Shannon limit)")
+    n, k = float(n_key), float(n_test)
+    q_test = errors_test / k if k > 0 else 0.5
+    q_key = (errors_key / n if errors_key is not None and n > 0 else q_test)
+    if n <= 0 or k <= 0:
+        mu = float("inf")
+    else:
+        mu = math.sqrt((n + k) / (n * k) * (k + 1.0) / k * math.log(2.0 / eps_sec))
+    e_ph = min(q_test + mu, 0.5)
+    leak = f_ec * n * _h2(q_key)
+    ell = n * (1.0 - _h2(e_ph)) - leak - math.log2(2.0 / (eps_sec**2 * eps_cor)) if e_ph < 0.5 else 0.0
+    return BBM92FiniteKeyResult(
+        key_length_bits=max(ell, 0.0), n_sifted=n + k, n_key=n, n_test=k, qber_key=q_key, qber_test=q_test,
+        statistical_deviation=mu, phase_error_bound=e_ph, leak_ec_bits=leak,
+        eps_sec=eps_sec, eps_cor=eps_cor,
+    )
+
+
+def bbm92_symmetric_finite_key(
+    n_sifted: float,
+    errors: float,
+    eps_sec: float = 1e-10,
+    eps_cor: float = 1e-10,
+    f_ec: float = 1.1,
+) -> BBM92FiniteKeyResult:
+    """Finite key when *both* bases yield key (symmetric BBM92).
+
+    The ``n_sifted`` compatible-basis events split evenly between the bases.
+    The block from basis Z is a TLGR key whose phase error is sampled from the
+    bit errors of basis X, and vice versa. Error correction reveals each
+    block's errors, so nothing extra is disclosed. Each block gets
+    ``ε_sec/2`` and ``ε_cor/2``, so the sum of the two block keys is
+    ``(ε_sec + ε_cor)``-secure by composability. Uniform errors are assumed:
+    ``errors`` are split evenly between the bases.
+
+    In the returned object ``key_length_bits`` is the total of both blocks
+    and ``n_key = n_sifted``, because every sifted event is key. ``n_test`` is the sample size behind each
+    phase-error estimate (``n_sifted/2``) and ``leak_ec_bits`` is the total
+    leakage.
+    """
+    if n_sifted < 0 or errors < 0:
+        raise ValueError("counts must be non-negative")
+    half = 0.5 * float(n_sifted)
+    blk = bbm92_finite_key_length(half, half, 0.5 * errors, 0.5 * errors, 0.5 * eps_sec, 0.5 * eps_cor, f_ec)
+    return BBM92FiniteKeyResult(
+        key_length_bits=2.0 * blk.key_length_bits, n_sifted=float(n_sifted), n_key=float(n_sifted),
+        n_test=half,
+        qber_key=blk.qber_key, qber_test=blk.qber_test, statistical_deviation=blk.statistical_deviation,
+        phase_error_bound=blk.phase_error_bound, leak_ec_bits=2.0 * blk.leak_ec_bits,
+        eps_sec=eps_sec, eps_cor=eps_cor,
+    )
+
+
+def bbm92_pass_finite_key(
+    results_a: list,
+    results_b: list,
+    pair_rate_hz: float = 5.9e6,
+    coincidence_window_s: float = 2.5e-9,
+    intrinsic_error: float = 0.0,
+    p_key_basis: float | None = None,
+    eps_sec: float = 1e-10,
+    eps_cor: float = 1e-10,
+    f_ec: float = 1.1,
+) -> BBM92FiniteKeyResult:
+    """Finite-key length of a simulated dual-downlink pass processed as one block.
+
+    Coincidences per step come from :func:`orbitq.channel.bbm92_parameters`
+    (true plus accidental, with each station's own transmittance and background).
+    Half of them have compatible bases (passive 50:50 basis choice).
+
+    * ``p_key_basis=None`` (default): symmetric protocol in which both bases
+      give key; see :func:`bbm92_symmetric_finite_key`.
+    * ``p_key_basis=p``: both stations pick the key basis with probability
+      ``p``, so a fraction ``p²`` of all coincidences is key and ``(1 − p)²``
+      is disclosed test data; see :func:`bbm92_finite_key_length`.
+
+    Simulate both stations with the same start time and step.
+    """
+    from orbitq.channel import bbm92_parameters, join_dual_downlink
+
+    if p_key_basis is not None and not 0.0 < p_key_basis < 1.0:
+        raise ValueError("p_key_basis must be in (0, 1)")
+    joined = join_dual_downlink(results_a, results_b)
+    if not joined:
+        raise ValueError("the two passes share no time steps")
+    times = [t for t, _, _ in joined]
+    dt_s = (times[1] - times[0]).total_seconds() if len(times) > 1 else 1.0
+    n_tot = err_tot = 0.0
+    for _, ra, rb in joined:
+        prm = bbm92_parameters(ra.transmittance_eta, rb.transmittance_eta, pair_rate_hz,
+                               ra.background_rate_hz, rb.background_rate_hz,
+                               coincidence_window_s, intrinsic_error)
+        counts = (prm["coincidence_hz"] + prm["accidental_hz"]) * dt_s
+        n_tot += counts
+        err_tot += counts * prm["qber"]
+    if p_key_basis is None:
+        return bbm92_symmetric_finite_key(0.5 * n_tot, 0.5 * err_tot, eps_sec, eps_cor, f_ec)
+    pk, pt = p_key_basis**2, (1.0 - p_key_basis) ** 2
+    return bbm92_finite_key_length(pk * n_tot, pt * n_tot, pt * err_tot, pk * err_tot,
+                                   eps_sec, eps_cor, f_ec)

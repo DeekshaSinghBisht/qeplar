@@ -4,6 +4,10 @@
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{siunitx}
+\usepackage{textcomp}
+\usepackage{upgreek}
+\sisetup{math-micro=\upmu, text-micro=\ensuremath{\upmu}}
+\DeclareSIPrefix\micro{\ensuremath{\upmu}}{-6}
 \usepackage{listings}
 \usepackage{xcolor}
 \usepackage[hidelinks]{hyperref}
@@ -34,7 +38,7 @@ Hufnagel--Valley turbulence (Fried parameter and downlink scintillation),
 aperture averaging and pointing jitter, a sun- and moon-aware sky background, a
 pass predictor, asymptotic key-rate models for ideal and decoy-state BB84 (with
 optional log-normal fading) and BBM92 entanglement distribution to two stations,
-and finite-key decoy BB84 bounds. Results are exported as CSV time series, Qiskit Aer
+and composable finite-key bounds for decoy BB84 and BBM92. Results are exported as CSV time series, Qiskit Aer
 noise models and Stim noise schedules that can be injected into QEC circuits. We validate the geometry against Skyfield
 (\SI{0.0004}{\degree} elevation, \SI{2.5}{m} range agreement), the solar model against
 the JPL DE421 ephemeris (\SI{0.005}{\degree}), and both simulator exporters
@@ -193,6 +197,9 @@ evaluates the decoy-BB84 finite-key length of Lim \emph{et al.}~\cite{lim2014}
 $\varepsilon_{sec}$/$\varepsilon_{cor}$), treating the whole pass as one block
 with per-step $\eta(t)$ and background yield. On the paper's fibre model it
 reproduces the \num{1e9}-to-\num{1e7} rate ratio at \SI{100}{km} (1.80 vs.\ 1.75).
+For BBM92 it applies the bound of Tomamichel \emph{et al.}~\cite{tomamichel2012}, either
+with one key basis or with both bases as key and cross-sampled phase errors
+($\varepsilon/2$ per block, composable).
 
 % ---------------------------------------------------------------------------
 \section{Validation}
@@ -261,6 +268,12 @@ the 2016 offset it predicts a minimum two-link loss of \SI{64.1}{dB}
 (published \SI{64}{dB}) and a coincidence rate of \SI{1.69}{Hz} (measured
 \SI{1.1}{Hz}). For the double downlink of~\cite{yin2020} (Fig.~2), the model
 reproduces the start of the trace to \SI{1}{dB} but is \SI{4}{dB} shallower at the minimum.
+Applied to the published 6,208 sifted events at 4.5\% QBER, the symmetric BBM92
+bound gives 375 secure bits ($f_{EC}=1$, $\varepsilon=10^{-9}$; published 372) and
+103--293 bits for $f_{EC}=1.05$--1.1. It is never more optimistic than the paper.
+The forward-predicted sifted count (2.25 coincidences/s over \SI{3100}{s}) is
+$\times0.56$ of the published one, too few for any key. Near the threshold, a
+\SI{2.5}{dB} model uncertainty decides whether a key exists.
 
 \textbf{SOCRATES/SOTA.} As an independent satellite, station and team, we
 used the 5~Aug 2016 downlink of the \SI{50}{kg} SOCRATES microsatellite to
@@ -313,7 +326,9 @@ SOTA closest approach & \cite{takenaka2017} & \SI{0.1}{s} \\
 SOTA clock Doppler & \cite{takenaka2017}: \SI{96.5}{Hz} & \SI{7}{Hz} \\
 Delingha loss vs range & \cite{yin2020} & \SI{0.25}{dB} rms \\
 2017 coinc.\ rate & \cite{yin2017}: \SI{1.1}{Hz} & \SI{1.69}{Hz} \\
+BBM92 finite key & \cite{yin2020}: 372 bits & 375 bits$^\dagger$ \\
 \bottomrule
+\multicolumn{3}{@{}l}{\scriptsize $^\dagger$published $N$ and QBER; $f_{EC}=1$, $\varepsilon=10^{-9}$.}
 \end{tabular}
 \end{table}
 
@@ -492,6 +507,10 @@ Bell's theorem,'' \emph{Phys. Rev. Lett.}, vol.~68, pp.~557--559, 1992.
 \bibitem{yin2020}
 J.~Yin \emph{et al.}, ``Entanglement-based secure quantum cryptography over
 1,120 kilometres,'' \emph{Nature}, vol.~582, pp.~501--505, 2020.
+
+\bibitem{tomamichel2012}
+M.~Tomamichel, C.~C.~W. Lim, N.~Gisin, and R.~Renner, ``Tight finite-key analysis
+for quantum cryptography,'' \emph{Nat. Commun.}, vol.~3, p.~634, 2012.
 
 \bibitem{lim2014}
 C.~C.~W. Lim \emph{et al.}, ``Concise security bounds for practical decoy-state
