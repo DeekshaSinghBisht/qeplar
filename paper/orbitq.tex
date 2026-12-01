@@ -43,7 +43,7 @@ noise models and Stim noise schedules that can be injected into QEC circuits. We
 (\SI{0.0004}{\degree} elevation, \SI{2.5}{m} range agreement), the solar model against
 the JPL DE421 ephemeris (\SI{0.005}{\degree}), and both simulator exporters
 statistically against closed-form predictions. Using historical Space-Track orbits
-(no orbit fitting), we compare OrbitQ with three satellite experiments.
+(no orbit fitting), we compare OrbitQ with five satellite experiments.
 For Micius, the published pass geometry is reproduced to \SI{0.3}{km}, and a single
 fitted loss parameter predicts the sifted rates at \SI{645}{km} and \SI{1200}{km}
 to within 7\% and 28\%. For SOCRATES/SOTA, closest approach agrees to \SI{0.1}{s}
@@ -53,7 +53,13 @@ model has a median rate bias of $1.75\times$ with $\times1.44$ scatter. Turbulen
 coupling loss does not remove this bias, which we trace to the calibration night.
 For the Micius entanglement downlinks, the range dependence of the attenuation is
 reproduced to \SI{0.25}{dB}~rms, and the 2017 coincidence rate is predicted
-out of sample to $1.5\times$. A case study shows that
+out of sample to $1.5\times$. Three further forward checks have no fitted
+parameters: the CHSH values of the Micius Bell tests ($S=2.33$ and $2.57$ against
+$2.37\pm0.09$ and $2.56\pm0.07$), the Ngari--Micius uplink loss (\SI{52.4}{} and
+\SI{41.0}{dB} against \SI{52}{} and \SI{41}{dB}), and AERONET daytime sky radiances
+(median ratio 0.93--0.99). Version~0.8 adds ERA5 cloud statistics, an exact MILP
+campaign scheduler with trusted-relay keys, Monte Carlo uncertainty bands,
+uplinks, inter-satellite links and CV-QKD at \SI{1550}{nm}. A case study shows that
 automatically accounting for solar illumination can turn an apparently
 excellent pass (\num{8.7e7} key bits) into zero usable key.
 \end{abstract}
@@ -95,8 +101,8 @@ modules (Fig.~\ref{fig:pass} shows its output for one pass):
 \texttt{solar} and \texttt{passes} (illumination, pass windows) $\rightarrow$
 \texttt{channel} (quantum mapping, key rates) $\rightarrow$
 \texttt{exporters} (CSV, Qiskit, Stim). The \texttt{models} module defines
-validated configuration and result schemas, and \texttt{cli} exposes five
-Typer commands:
+validated configuration and result schemas, and \texttt{cli} exposes eleven
+Typer commands, among them:
 
 \begin{lstlisting}
 orbitq passes --tle iss.tle --station canberra \
@@ -106,15 +112,22 @@ orbitq simulate --tle iss.tle --station matera \
 orbitq export -i pass.csv --format qiskit -o noise.json
 orbitq export -i pass.csv --format stim   -o pass.stim
 orbitq benchmark -i pass.csv --protocol decoy
+orbitq plan --walker 6/3/1@500 --clouds expected \
+    --schedule exact --relay graz,xinglong
+orbitq run examples/scenarios/campaign.yaml
 \end{lstlisting}
 
 \noindent The equivalent Python API returns a list of \texttt{PassResult}
 records (13 fields per time step, including elevation, slant range, Doppler
 shift, $\eta$, $R_{bg}$, $p_{err}$, $r_0$, $\sigma_I^2$ and the solar elevation).
 Core dependencies are limited to NumPy, \texttt{sgp4}, Pydantic, Typer and Rich;
-Qiskit, Stim and Skyfield are optional extras. The test suite (245 unit,
-property-based~\cite{hypothesis} and integration tests) runs in CI on
-Python~3.10--3.13 together with \texttt{ruff} and \texttt{mypy}.
+Qiskit, Stim, Skyfield, SciPy and PyYAML are optional extras. A vectorised
+variant returns NumPy arrays or a pandas DataFrame, and complete runs can be
+described in TOML/YAML scenario files. The test suite (642 unit,
+property-based~\cite{hypothesis}, validation and integration tests, 93\% branch
+coverage) runs in CI on Python~3.10--3.13 together with \texttt{ruff},
+\texttt{mypy}, the notebooks and a benchmark job that fails on a $3\times$
+slow-down.
 
 % ---------------------------------------------------------------------------
 \section{Physical Models}
@@ -200,6 +213,25 @@ reproduces the \num{1e9}-to-\num{1e7} rate ratio at \SI{100}{km} (1.80 vs.\ 1.75
 For BBM92 it applies the bound of Tomamichel \emph{et al.}~\cite{tomamichel2012}, either
 with one key basis or with both bases as key and cross-sampled phase errors
 ($\varepsilon/2$ per block, composable).
+
+\textbf{Version 0.8 extensions.}
+\emph{Clouds:} ten years of hourly ERA5 cloud cover~\cite{hersbach2020} give, for
+each station and month, the night-time clear probability and a two-state Markov
+chain for clear-night persistence. Contacts are weighted by this probability or
+sampled from the chain.
+\emph{Scheduling:} station and satellite conflicts form interval graphs, whose
+maximal cliques give an exact and tight 0--1 program solved by HiGHS. A
+trusted-relay mode XORs keys held by a satellite~\cite{liao2018}.
+\emph{Bell tests:} for white noise, $S=2\sqrt2\,(1-2Q)$~\cite{chsh1969}.
+\emph{Uplinks:} the long-term beam radius is
+$W_{LT}^2=(\theta L)^2+2(2L/k\rho_0)^2$ with $\rho_0=r_0/2.1$~\cite{yura1973,andrews2005}.
+\emph{Inter-satellite links:} vacuum diffraction with an Earth-blockage test.
+\emph{CV-QKD:} GG02 with trusted detector noise, a symplectic Holevo bound, fading
+excess noise~\cite{laudenbach2018,dequal2021} and the PLOB bound~\cite{pirandola2017}.
+\emph{Spectral extinction:} the extinction is split into Rayleigh
+($\lambda^{-4.08}$) and aerosol (Ångström) parts, which is needed at \SI{1550}{nm}.
+\emph{Uncertainty:} Monte Carlo over extinction, $C_n^2$, pointing and a
+\SI{2.5}{dB} model offset gives 90\% key intervals.
 
 % ---------------------------------------------------------------------------
 \section{Validation}
@@ -287,6 +319,39 @@ they also contain the free-running oscillator offset (Fig.~\ref{fig:real}a).
 The published space losses (\SI{-57.8}{dB}, \SI{-56.9}{dB}) are reproduced to
 \SI{0.1}{dB} once the paper's top-hat beam convention is adopted. OrbitQ's
 Gaussian convention is \SI{1.59}{dB} lower for the same FWHM.
+
+\textbf{Forward checks without fitting (v0.8).} Table~\ref{tab:forward} lists three
+predictions made from published hardware parameters alone. From the
+published fidelity and QBER, the CHSH values of the Micius Bell
+tests~\cite{yin2017,yin2020} agree to $-0.4\sigma$ and $+0.2\sigma$. A forward model of
+the 2017 two-link pass gives $S=2.37$--$2.43$ once the on-board source fidelity
+(0.907) is included. Accidentals alone would allow $S\approx2.7$. The uplink of
+Ren \emph{et al.}~\cite{ren2017} (Ngari, \SI{5047}{m}, \SI{14}{\micro rad},
+\SI{0.3}{m} receiver) is reproduced to \SI{0.3}{dB}~rms. Turbulence contributes
+\SI{2.5}{dB} of the \SI{52}{dB} at \SI{1400}{km}. The radiative-transfer sky
+matches 24 AERONET almucantar scans~\cite{holben1998} using only the measured
+AOD and Ångström exponent. The near-sun aureole is over-predicted by
+$\times1.35$--1.54, a known limit of a single Henyey--Greenstein phase function.
+
+\begin{table}[t]
+\caption{Forward checks with no fitted parameter (v0.8).}
+\label{tab:forward}
+\centering\footnotesize
+\begin{tabular}{@{}llr@{}}
+\toprule
+Quantity & Measured & OrbitQ \\
+\midrule
+CHSH $S$, 2017~\cite{yin2017} & $2.37\pm0.09$ & 2.334 \\
+CHSH $S$, 2020~\cite{yin2020} & $2.56\pm0.07$ & 2.574 \\
+Uplink loss, \SI{1400}{km}~\cite{ren2017} & \SI{52}{dB} & \SI{52.43}{dB} \\
+Uplink loss, \SI{500}{km}~\cite{ren2017} & \SI{41}{dB} & \SI{40.95}{dB} \\
+Sky radiance, \SI{675}{nm}~\cite{holben1998} & ratio 1 & 0.97 (0.16 dex) \\
+Sky radiance, \SI{870}{nm} & ratio 1 & 0.99 (0.19 dex) \\
+Sky radiance, \SI{1020}{nm} & ratio 1 & 0.93 (0.24 dex) \\
+\bottomrule
+\multicolumn{3}{@{}l}{\scriptsize Sky: median model/measured, GSFC 11 Jun 2019, vegetation albedo.}
+\end{tabular}
+\end{table}
 
 \begin{figure*}[t]
 \centering
@@ -393,6 +458,21 @@ downlink losses add. Replaying the same pass as 40 rounds of a repetition-code
 memory and decoding with PyMatching gives logical error rates of
 $1.6\times10^{-3}$, $4\times10^{-5}$ and $<10^{-5}$ for $d=3,5,7$.
 
+\textbf{Clouds and constellations.} A Walker 6/3/1 constellation at \SI{500}{km}
+serving Matera, Graz, Xinglong and Bhubaneswar for three July days gathers
+$2.97\times10^8$ bits if the sky is assumed clear, but only $1.04\times10^8$ bits
+expected with ERA5 statistics. The monsoon cuts Bhubaneswar's July clear
+probability to 0.02. After rescheduling, Matera's share \emph{rises} from $6.3$ to
+$7.1\times10^7$ bits. On campaigns of 78 and 302 contacts, the greedy schedule turned out
+optimal, which the exact program certifies in \SIrange{3}{11}{ms}.
+
+\textbf{Uncertainty and wavelength.} For the Matera pass, Monte Carlo gives a 90\%
+decoy-key range of $0.85$--$7.2\times10^7$ bits around the nominal
+$2.5\times10^7$, and the model-offset term dominates (rank correlation $-0.99$).
+In daylight, decoy BB84 at \SI{810}{nm} yields nothing. GG02 CV-QKD at
+\SI{1550}{nm} with single-mode coupling yields $1.9\times10^6$ bits, because the
+local oscillator rejects the sky.
+
 \begin{figure}[t]
 \centering
 \includegraphics[width=0.93\columnwidth]{fig_pass.pdf}
@@ -414,7 +494,7 @@ scintillation strengths (per-realisation processing).}
 % ---------------------------------------------------------------------------
 \section{Limitations and Outlook}
 
-OrbitQ~0.7 deliberately favours transparent, first-order models. The daylight
+OrbitQ~0.8 deliberately favours transparent, first-order models. The daylight
 sky toward the satellite comes from CIE standard skies or from single-scattering
 radiative transfer with the Earth's shadow and a first-order multiple-scattering
 correction; deep twilight falls back to an empirical curve, and moonlight uses a
@@ -425,16 +505,19 @@ both Micius payloads. Receiver coupling requires the field stop, which is rarely
 published. Finite-key analysis covers decoy
 BB84 and BBM92; detector dead time and afterpulsing enter the BBM92 model as a
 mean-field correction. A constellation planner schedules many satellites over
-many stations (exactly per station, greedily when satellite terminals are
-shared), and the vectorised engine simulates a one-hour pass at \SI{1}{s} steps
-in about \SI{0.03}{s}. Planned extensions are uplink and Bell-test (E91/CHSH)
-modes.
+many stations, exactly by MILP up to 3000 contacts. ERA5 cloud fractions are
+\SI{31}{km} grid-box averages, so the clear-sky probability is a first-order
+estimate of a cloud-free line of sight. CV-QKD rates are asymptotic, uplinks have
+no adaptive-optics pre-compensation, and inter-satellite links ignore stray
+light. Planned extensions are finite-size CV-QKD, polarisation-reference drift
+and time-correlated cloud fields.
 
 \section{Availability}
 
 OrbitQ is MIT-licensed and installable with \texttt{pip install orbitq}
-(extras: \texttt{[qiskit,stim,skyfield]}). The repository contains the full
-physics documentation (\texttt{docs/physics.md}), tutorial notebooks, and the
+(extras: \texttt{[qiskit,stim,skyfield,optimize,yaml]}). The repository contains the full
+physics documentation (\texttt{docs/physics.md}, 60 references), a MkDocs user
+guide, seven tutorial notebooks, scenario files, and the
 script that regenerates every figure and number in this paper.
 
 % ---------------------------------------------------------------------------
@@ -550,6 +633,45 @@ long and very short exposures,'' \emph{J. Opt. Soc. Am.}, vol.~56, pp.~1372--137
 C.~Dikmelik and F.~M. Davidson, ``Fiber-coupling efficiency for free-space optical
 communication through atmospheric turbulence,'' \emph{Appl. Opt.}, vol.~44,
 pp.~4946--4952, 2005.
+
+\bibitem{hersbach2020}
+H.~Hersbach \emph{et al.}, ``The ERA5 global reanalysis,'' \emph{Q. J. R.
+Meteorol. Soc.}, vol.~146, pp.~1999--2049, 2020.
+
+\bibitem{liao2018}
+S.-K. Liao \emph{et al.}, ``Satellite-relayed intercontinental quantum network,''
+\emph{Phys. Rev. Lett.}, vol.~120, 030501, 2018.
+
+\bibitem{chsh1969}
+J.~F. Clauser, M.~A. Horne, A.~Shimony, and R.~A. Holt, ``Proposed experiment to
+test local hidden-variable theories,'' \emph{Phys. Rev. Lett.}, vol.~23,
+pp.~880--884, 1969.
+
+\bibitem{yura1973}
+H.~T. Yura, ``Short-term average optical-beam spread in a turbulent medium,''
+\emph{J. Opt. Soc. Am.}, vol.~63, pp.~567--572, 1973.
+
+\bibitem{ren2017}
+J.-G. Ren \emph{et al.}, ``Ground-to-satellite quantum teleportation,''
+\emph{Nature}, vol.~549, pp.~70--73, 2017.
+
+\bibitem{holben1998}
+B.~N. Holben \emph{et al.}, ``AERONET---a federated instrument network and data
+archive for aerosol characterization,'' \emph{Remote Sens. Environ.}, vol.~66,
+pp.~1--16, 1998.
+
+\bibitem{laudenbach2018}
+F.~Laudenbach \emph{et al.}, ``Continuous-variable quantum key distribution with
+Gaussian modulation---the theory of practical implementations,'' \emph{Adv.
+Quantum Technol.}, vol.~1, 1800011, 2018.
+
+\bibitem{dequal2021}
+D.~Dequal \emph{et al.}, ``Feasibility of satellite-to-ground continuous-variable
+quantum key distribution,'' \emph{npj Quantum Inf.}, vol.~7, 3, 2021.
+
+\bibitem{pirandola2017}
+S.~Pirandola, R.~Laurenza, C.~Ottaviani, and L.~Banchi, ``Fundamental limits of
+repeaterless quantum communications,'' \emph{Nat. Commun.}, vol.~8, 15043, 2017.
 
 \end{thebibliography}
 

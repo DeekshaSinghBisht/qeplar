@@ -968,6 +968,223 @@ handled as a single floating-point Julian-date array.
 What remains is mostly building the Pydantic `PassResult` rows. The test
 suite runs in 13 s with 545 tests, against 33 s with 477 tests in v0.6.
 
+## 26. Cloud climatology and cloud-aware planning (v0.8)
+
+Every link model in OrbitQ assumes a cloud-free line of sight. Real campaigns
+are limited first by clouds. `orbitq.clouds` ships 10 years (2014–2023) of
+hourly ERA5 total cloud cover [42] for all 14 built-in stations, obtained
+from the Open-Meteo archive API [43] (`scripts/fetch_cloud_climatology.py`).
+The data are reduced to two statistics per station and month:
+
+* a histogram of **night-time** cover (sun below −12°) in ten 10 % bins, which
+  gives $P_{clear}(m) = P(\text{cover} \le c)$, with $c = 20\,\%$ by default;
+* night-to-night transition counts of clear nights, defined as a median
+  night-hour cover of at most $c$. These counts define a two-state Markov chain
+  with $p_{cc} = P(\text{clear}_{d+1}\mid\text{clear}_d)$ and
+  $p_{xc} = P(\text{clear}_{d+1}\mid\text{cloudy}_d)$, which reproduces the
+  multi-day persistence of weather systems.
+
+`plan_campaign(cloud_model=...)` either multiplies every contact's key by
+$P_{clear}$ of its month (`"expected"`), or draws one Markov realisation of
+clear and cloudy nights per station and sets the key to zero on cloudy nights
+(`"sample"`). Nights run from local noon to noon. Scheduling happens *after*
+weighting, so satellites are reassigned to stations that are likely to be
+clear.
+
+| Station | $P_{clear}$ January | $P_{clear}$ July |
+|---|---|---|
+| Matera | 0.34 | 0.85 |
+| Graz | 0.19 | 0.32 |
+| Xinglong | 0.68 | 0.29 |
+| Bhubaneswar | 0.71 | 0.02 (monsoon) |
+| Ngari | 0.53 | 0.26 |
+| Delingha | 0.46 | 0.43 |
+
+ERA5 cloud fraction is a ~31 km grid-box average, so $P_{clear}$ estimates a
+*cloud-free line of sight* only to first order, and slightly optimistically.
+Cirrus that is optically thin in the visible may still add a few dB of loss.
+
+Example (Walker 6/3/1 at 500 km, Matera, Graz, Xinglong, Bhubaneswar, 3 days
+from 1 July 2025): 2.97×10⁸ bits without clouds and 1.04×10⁸ bits expected
+with clouds. Matera's share *rises* from 6.3×10⁷ to 7.1×10⁷ bits, because
+contacts that went to monsoon-season Bhubaneswar are reassigned to it.
+
+## 27. Exact scheduling and trusted-relay keys (v0.8)
+
+**Exact scheduling.** A contact $j$ (satellite $s_j$, station $g_j$, interval
+$[a_j, b_j]$, key $K_j$) conflicts with another if they share a station and
+overlap once padded by the set-up time, or share a satellite (one terminal)
+and overlap. The best schedule solves
+
+$$\max_x \sum_j K_j x_j \quad\text{s.t.}\quad \sum_{j\in C} x_j \le 1\ \ \forall C \in \mathcal{C},\qquad x_j\in\{0,1\}.$$
+
+Each resource (a station or a satellite) gives an *interval graph*. Its
+maximal cliques are exactly the sets of intervals that contain some interval's
+start point, so the constraint set $\mathcal{C}$ has at most two rows per
+contact, and the formulation is exact and tight [40]. The MILP is solved with
+SciPy's HiGHS interface. `method="auto"` uses it for up to 3000 contacts and
+otherwise falls back to the greedy heuristic of §24. Tests compare it with
+brute-force enumeration and with the greedy schedule. On a constructed case
+(one satellite, a 10-bit contact overlapping two 6-bit contacts) greedy gets 10
+bits and exact gets 12. On realistic Walker campaigns, greedy was already
+optimal in every case tried: 6/3/1 (78 contacts) and 24/6/1 (302 contacts),
+both 3 days. The MILP certifies this in 3–11 ms.
+
+**Trusted relay.** Micius connected Xinglong and Graz by acting as a trusted
+node [44]. It established key $K_A$ with station A and $K_B$ with B on separate
+passes, then broadcast $K_A \oplus K_B$. `trusted_relay_key` replays every
+satellite's contacts in time order. Key with each station accumulates in an
+on-board buffer (optionally capped at `satellite_memory_bits`), and the
+matched amount $\min(K_A, K_B)$ is released as shared A–B key. The function
+returns the relayed total, its time series and the unmatched buffer contents.
+
+## 28. CHSH Bell tests (v0.8)
+
+For a two-qubit state with white noise (a Werner state) of visibility $V$, the
+CHSH parameter [45] at optimal analyser angles is $S = 2\sqrt{2}\,V$. Local
+realism requires $S \le 2$, and quantum mechanics allows up to $2\sqrt{2}$.
+Accidental coincidences and multi-pair emission are white noise, so
+$V = 1 - 2Q$, with $Q$ the coincidence-weighted QBER from the BBM92 model
+(§11). A source of state fidelity $F$ to $|\Phi^+\rangle$ has
+$V = (4F - 1)/3$. The statistical error from $N$ coincidences, split evenly over
+the four setting pairs, is $\sigma_S = 4\sqrt{(1 - E^2)/N}$ with
+$E = S/(2\sqrt{2})$. `chsh_pass` evaluates this over a dual-downlink pass.
+
+Validation (`orbitq validate bell`; [3], [14]): from the published fidelity
+0.869, $S = 2.334$ against the measured 2.37 ± 0.09. From the published
+QBER of 4.5 %, $S = 2.574$ against 2.56 ± 0.07. A forward model of the
+2017 Delingha–Lijiang pass (two-link loss from §20, 5.9 M pairs/s, 2.5 ns,
+500–2000 cps background) gives $S = 2.70$–2.77 from accidentals alone, and
+**2.37–2.43** once the on-board source fidelity of 0.907 is included. No
+parameter is fitted.
+
+## 29. Monte Carlo uncertainty bands (v0.8)
+
+`monte_carlo_key` re-simulates a pass for $N$ independent draws of:
+
+* the aerosol extinction (log-normal, $\sigma_{\ln} = 0.3$);
+* the ground turbulence $C_n^2(0)$ (log-normal, $\sigma_{\ln} = 0.7$, i.e. ×2);
+* extra pointing jitter (half-normal, 1 µrad, added in quadrature);
+* a residual model offset on $\eta$ (normal, 2.5 dB). This is the per-link
+  scatter left after the Micius validations (§15, §19).
+
+The draws are constant within a pass, so they represent the night-to-night
+spread. Within-pass scintillation is already part of the per-step channel. The
+result reports the nominal key, the median, a central 90 % interval,
+$P(\text{key} = 0)$ and Spearman rank correlations between each input and the
+key. For the Matera example in the [tutorial](tutorial.md), the model offset
+dominates ($\rho = -0.99$). Calibrating hardware losses is therefore worth more
+than refining the atmosphere. `lognormal_interval` gives the analytic interval
+of a pure log-normal, which serves as a check.
+
+## 30. Spectral extinction, 1550 nm and detectors (v0.8)
+
+The weather profiles define extinction at 810 nm. With
+`spectral_extinction=True`, the zenith optical depth
+$\tau_0 = \alpha H$ is split into Rayleigh and aerosol parts.
+$\tau_R(810\,\text{nm}) = 0.0186$ [46] and scales as $\lambda^{-4.08}$. The
+aerosol part is the remainder and scales as $\lambda^{-\alpha_{Å}}$ [33]
+($\alpha_{Å} = 1.3$):
+
+$$\alpha(\lambda) = \frac{\tau_R(810)\,(810/\lambda)^{4.08} + (\tau_0 - \tau_R(810))\,(810/\lambda)^{\alpha_Å}}{H}.$$
+
+The clear-night profile (0.020 km⁻¹ at 810 nm) becomes 0.0129 km⁻¹ at
+1064 nm and 0.0075 km⁻¹ at 1550 nm. Molecular absorption bands are not
+modelled, so wavelengths should lie in the windows (780–860, 1030–1070,
+1540–1570 nm). `DETECTOR_PRESETS` gives typical efficiency, dark count rate and
+dead time for Si SPADs, InGaAs SPADs (gated and free-running) and SNSPDs
+[47]–[49].
+
+**Surface albedo and the AERONET check.** The radiative-transfer sky (§22)
+gains a Lambertian ground-reflection term. A ground of albedo $A$, lit by the
+downwelling irradiance $E_\downarrow$, has radiance
+$L_g = A E_\downarrow / [\pi (1 - A\bar{s})]$. This radiance is scattered once
+along the line of sight, and $\bar{s}$ is the spherical albedo of the
+atmosphere. `surface_albedo="vegetation"` uses a generic red-edge spectrum
+(0.05 in the red, 0.30 in the near-infrared, edge at 715 nm [52]). The model
+is compared with 24 cloud-screened AERONET almucantar scans [50], [51] at GSFC
+(11 June 2019). The only inputs are the measured AOD(500 nm) and the 440/870 nm
+Ångström exponent. With albedo 0, the median model/measured ratio is
+0.95/0.90/0.85 at 675/870/1020 nm. With vegetation albedo it is 0.97/0.99/0.93,
+with an rms of 0.16–0.24 dex, and 91–92 % of points lie within ×2. The aureole
+(scattering angle < 20°) is over-predicted by ×1.35–1.54, because a single
+Henyey–Greenstein phase function [32] cannot reproduce the forward peak. The
+default albedo stays 0, which slightly *under*-predicts daytime background.
+
+## 31. Uplinks (v0.8)
+
+In an uplink, the turbulence sits next to the transmitter, so it broadens and
+steers the beam over the whole path. The long-term beam radius at range $L$ is
+[53], [6]:
+
+$$W_{LT}^2 = (\theta L)^2 + 2\left(\frac{2L}{k\rho_0}\right)^2,\qquad \rho_0 = r_0/2.1,$$
+
+Here $\theta$ is the transmitter's $1/e^2$ half-angle and $r_0$ the slant-path
+Fried parameter at the site (§19). The satellite aperture of radius $a$
+collects $1 - \exp(-2a^2/W_{LT}^2)$. Residual pointing loss, Beer–Lambert
+extinction and the system efficiency multiply this.
+
+Validation against Ren et al. [54] (Ngari, 5047 m, 780 nm, 130 mm
+transmitter with a measured 14 µrad divergence, 0.3 m receiver, 3 µrad
+jitter, 9 dB antenna and coupling budget): the model gives 52.43 dB at
+1400 km / 14.5° and 40.95 dB at 500 km / 76°, against the measured 52 and
+41 dB (rms 0.30 dB). Nothing is fitted. Without turbulence the values would
+be 49.9 and 40.3 dB. `simulate_uplink_arrays` returns a `PassArrays`, so all
+protocol and export functions work unchanged.
+
+## 32. Inter-satellite links (v0.8)
+
+In vacuum the link is limited only by diffraction and pointing:
+$\eta = [1 - \exp(-2a^2/(\theta L)^2)]\,\theta^2/(\theta^2 + 4\sigma^2)\,\eta_{sys}$.
+For a diffraction-limited transmitter of diameter $D_t$ (a Gaussian truncated at
+the optimum $w_0 = 0.892\,D_t/2$ [55]), the far-field collection is
+$0.8145\,(\pi D_t D_r / 4\lambda L)^2$. At 1000 km with two 10 cm apertures at
+810 nm this is $\eta = 7.66\times10^{-5}$ (41.2 dB). `isl_geometry` propagates
+both TLEs and flags the link as blocked when the straight segment between the
+satellites passes below `min_grazing_altitude_km` (100 km by default). In a
+Walker plane with 12 satellites at 550 km, neighbours 3585 km apart always
+see each other, and with 20 cm apertures they share 2.2×10⁶ bits per orbit.
+With 6 satellites per plane, neighbours are blocked by the Earth.
+
+## 33. Continuous-variable QKD (v0.8)
+
+GG02 [56]–[58]: Alice sends Gaussian-modulated coherent states with variance
+$V_A$ (shot-noise units). Bob detects them by homodyne or heterodyne detection
+against a local oscillator, with efficiency $\eta$ and electronic noise
+$v_{el}$, both trusted. The asymptotic key per symbol under collective attacks
+with reverse reconciliation is $K = \beta I_{AB} - \chi_{BE}$, where:
+
+* $V = V_A + 1$;
+* $\chi_{line} = 1/T - 1 + \xi$;
+* $\chi_{hom} = (1 + v_{el})/\eta - 1$ and $\chi_{het} = (2 - \eta + 2v_{el})/\eta$;
+* $I_{AB}^{hom} = \tfrac12\log_2[(V + \chi_{tot})/(1 + \chi_{tot})]$.
+
+$\chi_{BE}$ comes from the symplectic eigenvalues of the entanglement-based
+covariance matrix. A test checks it against direct numerical diagonalisation.
+Atmospheric fading adds excess noise
+$\xi_{fad} = V_A\,\mathrm{Var}(\sqrt{T})/\langle\sqrt{T}\rangle^2 = V_A(e^{s^2/4} - 1)$
+for log-normal fading with $s^2 = \ln(1 + \sigma_I^2)$ [59]. The local oscillator
+selects one spatial, spectral and temporal mode, so daylight background is
+negligible. The signal must, however, be coupled into a single-mode fibre
+(`receiver_coupling="smf"`). Rates are compared with the PLOB repeaterless
+bound $-\log_2(1 - T)$ [60]. With ideal parameters the key reaches about 0.49×
+PLOB.
+
+Example (ISS over Matera in daylight, 1550 nm, spectral extinction, SMF
+coupling, 100 MBaud, $V_A = 4$, $\xi = 0.01$): 1.9×10⁶ bits, positive in 91 %
+of steps, against a PLOB bound of 1.0×10⁷ bits (`orbitq benchmark --protocol cv`).
+
+## 34. Data interfaces (v0.8)
+
+`simulate_pass_arrays` returns a `PassArrays`: one NumPy array per quantity,
+plus `to_dict()`, `to_dataframe()` and `to_results()`. It skips building the
+per-step Pydantic rows, so it runs about 8× faster than `simulate_pass`
+(4 ms against 33 ms for 3601 steps; `benchmarks/run_benchmarks.py`).
+Scenario files (TOML, YAML or JSON; `docs/scenarios.md`) describe complete runs
+of the `simulate`, `uplink`, `plan` and `isl` kinds, with paths resolved
+relative to the file. CI runs the benchmark suite and fails on a slow-down of
+more than 3×.
+
 ## References
 
 [1] D. S. Vallado, *Fundamentals of Astrodynamics and Applications*,
@@ -1119,3 +1336,73 @@ doi:10.1038/nphoton.2017.107
 
 [41] D. A. Vallado, *Fundamentals of Astrodynamics and Applications*, 4th
      ed., Microcosm Press (2013).
+
+[42] H. Hersbach, B. Bell, P. Berrisford, et al., "The ERA5 global
+     reanalysis," *Q. J. R. Meteorol. Soc.* **146**, 1999–2049 (2020).
+     doi:10.1002/qj.3803
+
+[43] Open-Meteo historical weather API (ERA5 archive), https://open-meteo.com
+     (data retrieved 2026).
+
+[44] S.-K. Liao, W.-Q. Cai, J. Handsteiner, et al., "Satellite-relayed
+     intercontinental quantum network," *Phys. Rev. Lett.* **120**, 030501
+     (2018).
+
+[45] J. F. Clauser, M. A. Horne, A. Shimony & R. A. Holt, "Proposed experiment
+     to test local hidden-variable theories," *Phys. Rev. Lett.* **23**,
+     880–884 (1969).
+
+[46] A. Bucholtz, "Rayleigh-scattering calculations for the terrestrial
+     atmosphere," *Appl. Opt.* **34**, 2765–2773 (1995).
+
+[47] R. H. Hadfield, "Single-photon detectors for optical quantum information
+     applications," *Nat. Photonics* **3**, 696–705 (2009).
+
+[48] J. Zhang, M. A. Itzler, H. Zbinden & J.-W. Pan, "Advances in InGaAs/InP
+     single-photon detector systems for quantum communication," *Light Sci.
+     Appl.* **4**, e286 (2015).
+
+[49] D. V. Reddy, R. R. Nerem, S. W. Nam, R. P. Mirin & V. B. Verma,
+     "Superconducting nanowire single-photon detectors with 98 % system
+     detection efficiency at 1550 nm," *Optica* **7**, 1649–1653 (2020).
+
+[50] B. N. Holben, T. F. Eck, I. Slutsker, et al., "AERONET — a federated
+     instrument network and data archive for aerosol characterization,"
+     *Remote Sens. Environ.* **66**, 1–16 (1998).
+
+[51] D. M. Giles, A. Sinyuk, M. G. Sorokin, et al., "Advancements in the
+     Aerosol Robotic Network (AERONET) Version 3 database," *Atmos. Meas.
+     Tech.* **12**, 169–209 (2019).
+
+[52] A. M. Baldridge, S. J. Hook, C. I. Grove & G. Rivera, "The ASTER spectral
+     library version 2.0," *Remote Sens. Environ.* **113**, 711–715 (2009).
+
+[53] H. T. Yura, "Short-term average optical-beam spread in a turbulent
+     medium," *J. Opt. Soc. Am.* **63**, 567–572 (1973).
+
+[54] J.-G. Ren, P. Xu, H.-L. Yong, et al., "Ground-to-satellite quantum
+     teleportation," *Nature* **549**, 70–73 (2017); uplink transmitter and
+     point-ahead details in arXiv:1912.06317.
+
+[55] B. J. Klein & J. J. Degnan, "Optical antenna gain. 1: Transmitting
+     antennas," *Appl. Opt.* **13**, 2134–2141 (1974).
+
+[56] J. Lodewyck, M. Bloch, R. García-Patrón, et al., "Quantum key
+     distribution over 25 km with an all-fiber continuous-variable system,"
+     *Phys. Rev. A* **76**, 042305 (2007).
+
+[57] S. Fossier, E. Diamanti, T. Debuisschert, R. Tualle-Brouri & P. Grangier,
+     "Improvement of continuous-variable quantum key distribution systems by
+     using optical preamplifiers," *J. Phys. B* **42**, 114014 (2009).
+
+[58] F. Laudenbach, C. Pacher, C.-H. F. Fung, et al., "Continuous-variable
+     quantum key distribution with Gaussian modulation — the theory of
+     practical implementations," *Adv. Quantum Technol.* **1**, 1800011 (2018).
+
+[59] D. Dequal, L. Trigo Vidarte, V. Roman Rodriguez, et al., "Feasibility of
+     satellite-to-ground continuous-variable quantum key distribution,"
+     *npj Quantum Inf.* **7**, 3 (2021).
+
+[60] S. Pirandola, R. Laurenza, C. Ottaviani & L. Banchi, "Fundamental limits
+     of repeaterless quantum communications," *Nat. Commun.* **8**, 15043
+     (2017).

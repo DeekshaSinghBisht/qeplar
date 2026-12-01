@@ -40,8 +40,20 @@ model includes the following physics:
 - detector dead time, saturation and afterpulsing for entanglement links.
 
 A constellation planner predicts every contact of many satellites over many
-stations, schedules a conflict-free set and accumulates the key over days.
-The engine is vectorised: a one-hour pass at 1 s steps takes about 0.03 s.
+stations. It weights each contact by ERA5 cloud statistics [@hersbach2020],
+schedules a conflict-free set exactly (a 0–1 program over interval-graph
+cliques) and accumulates direct and trusted-relay [@liao2018] key over days.
+Version 0.8 also adds the following:
+
+- CHSH Bell-test predictions [@chsh1969];
+- uplinks with turbulence-broadened beams [@yura1973];
+- inter-satellite links;
+- Gaussian-modulated CV-QKD at 1550 nm with fading excess noise
+  [@laudenbach2018; @dequal2021], compared with the PLOB bound [@pirandola2017];
+- Monte Carlo uncertainty bands;
+- NumPy/pandas output and reproducible TOML/YAML scenario files.
+
+The engine is vectorised: a one-hour pass at 1 s steps takes about 4 ms.
 
 # Statement of need
 
@@ -55,7 +67,7 @@ planning, but its two halves are usually studied separately [@sidhu2021].
   orbital geometry.
 
 OrbitQ connects the two with a single typed API (Pydantic models, NumPy
-arrays) and a CLI (`orbitq simulate | passes | plan | export | benchmark | validate`), so a
+arrays) and a CLI (`orbitq simulate | passes | plan | run | uplink | isl | export | benchmark | validate`), so a
 pass over a real station can be replayed inside a quantum circuit in a few
 lines. It is aimed at the following users:
 
@@ -99,6 +111,14 @@ and a script to regenerate them.
     BBM92 finite-key bound [@tomamichel2012] gives 375 secure bits
     ($f_{EC}=1$, $\varepsilon=10^{-9}$), against 372 published, and less
     for any realistic error-correction efficiency.
+- **Forward checks with no fitted parameter (v0.8).**
+  - From the published state fidelity and QBER, the CHSH values of the
+    Micius Bell tests come out as $S = 2.334$ and $2.574$, against
+    $2.37 \pm 0.09$ and $2.56 \pm 0.07$ measured.
+  - The Ngari → Micius uplink loss [@ren2017] is predicted as 52.4 dB at
+    1400 km and 41.0 dB at 500 km, against 52 and 41 dB measured.
+  - The daytime sky model matches 24 AERONET almucantar scans [@holben1998]
+    with a median model/measured radiance ratio of 0.93–0.99 at 675–1020 nm.
 - **SOCRATES/SOTA → NICT Koganei, 5 Aug 2016 [@takenaka2017].** This is an
   independent satellite, station and team:
   - closest approach agrees to 0.1 s and range to 0.6 km;
@@ -111,15 +131,20 @@ The software is further checked against Skyfield and JPL DE421 ephemerides,
 the decoy-state benchmark of @ma2005, the finite-key scaling of @lim2014,
 the closed form of the BBM92 bound [@tomamichel2012],
 and statistical tests of the Qiskit and Stim exports against closed-form
-predictions. In total there are 545 automated tests on Python 3.10–3.13.
+predictions. In total there are 642 automated tests (93 % branch
+coverage) on Python 3.10–3.13, and a benchmark job guards performance.
 
 # Limitations
 
 - **Background.** The radiative-transfer sky uses single scattering with a
   first-order multiple-scattering correction. Deep twilight falls back to an
-  empirical curve, and there are no clouds, ground albedo or polarisation.
-- **Scheduling.** With one terminal per satellite the scheduler is greedy,
-  not guaranteed optimal.
+  empirical curve, and polarisation is not modelled. Cloud statistics are
+  ERA5 grid-box averages, so they give only a first-order estimate of a
+  cloud-free line of sight.
+- **Scheduling.** The schedule is exact up to 3000 contacts; above that a
+  greedy heuristic is used.
+- **CV-QKD and uplinks.** CV-QKD rates are asymptotic. Uplinks have no
+  adaptive-optics pre-compensation.
 - **Atmosphere.** The clear-sky default is optimistic by about 3× until
   `extinction_per_km` is calibrated for a site.
 - **Beam effects.** Adaptive optics and polarisation-reference drift are not

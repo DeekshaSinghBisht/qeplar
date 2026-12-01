@@ -18,3 +18,10 @@ paper/*.out
 
 # generated API reference (python scripts/build_api_docs.py)
 docs/api/
+
+# v0.8: MkDocs output, coverage and benchmark artefacts, scenario outputs
+site/
+coverage.xml
+.coverage
+bench.json
+examples/scenarios/out/

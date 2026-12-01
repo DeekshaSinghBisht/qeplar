@@ -1,0 +1,24 @@
+# Micius-like uplink from Ngari (Tibet, 5047 m): 130 mm / 14 urad transmitter, 30 cm satellite receiver.
+[scenario]
+kind = "uplink"
+name = "Ngari uplink, Micius-like hardware"
+
+[satellite]
+historical = "micius_2016-12-19"
+
+[station]
+name = "ngari"
+
+[simulation]
+start = "2016-12-19T18:26:00Z"
+duration_s = 400
+step_s = 5
+divergence_urad = 14.0
+rx_diameter_m = 0.3
+pointing_jitter_urad = 3.0
+# A GHz-class source and a low-noise satellite detector are needed for a positive uplink key.
+source_rate_hz = 1e9
+background_rate_hz = 100
+
+[protocol]
+name = "decoy"

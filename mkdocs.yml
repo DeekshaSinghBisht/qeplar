@@ -1,0 +1,72 @@
+site_name: OrbitQ
+site_description: Space-quantum channel simulation — from TLE orbital data to quantum noise models
+site_url: https://orbitq.github.io/orbitq/
+repo_url: https://github.com/orbitq/orbitq
+repo_name: orbitq/orbitq
+edit_uri: edit/main/docs/
+copyright: OrbitQ contributors · MIT licence
+
+docs_dir: docs
+# Notebooks, the generated API reference and badges are copied as static files;
+# docs/api is rebuilt by scripts/build_api_docs.py into site/api in CI.
+exclude_docs: |
+  api/
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - search.highlight
+  palette:
+    - scheme: default
+      primary: indigo
+      toggle:
+        icon: material/brightness-7
+        name: Dark mode
+    - scheme: slate
+      primary: indigo
+      toggle:
+        icon: material/brightness-4
+        name: Light mode
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Tutorial: tutorial.md
+  - Scenario files: scenarios.md
+  - Command line: cli.md
+  - Validation: validation.md
+  - Physics and references: physics.md
+  - API reference: https://orbitq.github.io/orbitq/api/
+  - Changelog: https://github.com/orbitq/orbitq/blob/main/CHANGELOG.md
+
+validation:
+  nav:
+    omitted_files: info
+    not_found: info
+  links:
+    not_found: warn
+    unrecognized_links: info
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.arithmatex:
+      generic: true
+  - pymdownx.highlight
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.details
+
+extra_javascript:
+  - javascripts/mathjax.js
+  - https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js

@@ -1,0 +1,27 @@
+# ISS over Matera at dusk: decoy-BB84 key with Monte Carlo uncertainty bands.
+# Run with:  orbitq run examples/scenarios/matera_pass.toml
+[scenario]
+kind = "simulate"
+name = "ISS over Matera, decoy BB84 with uncertainty"
+
+[satellite]
+tle_file = "iss.tle"
+
+[station]
+name = "matera"
+
+[simulation]
+start = "2024-01-01T15:07:00Z"
+duration_s = 600
+step_s = 5
+weather = "clear_night"
+min_elevation_deg = 10
+
+[protocol]
+name = "decoy"
+monte_carlo = 100
+seed = 1
+
+[output]
+csv = "out/matera_pass.csv"
+json = "out/matera_pass.json"

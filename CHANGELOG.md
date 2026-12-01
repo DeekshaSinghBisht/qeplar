@@ -1,5 +1,71 @@
 # Changelog
 
+## 0.8.0 — 2026-11-30
+
+### Added
+- **Cloud statistics in the planner** (`orbitq.clouds`):
+  - 10 years (2014–2023) of hourly ERA5 total cloud cover (Hersbach et al. 2020, via the
+    Open-Meteo archive) for all 14 built-in stations, in `data/cloud_climatology.json`. For each
+    month it stores night-time cover histograms and two-state Markov clear-night transitions.
+  - `CloudClimatology` (`clear_probability`, `sample_clear_nights`), `cloud_climatology`,
+    `climatology_from_hourly`, `fetch_cloud_climatology` (any site), `night_of`.
+  - `plan_campaign(cloud_model="none" | "expected" | "sample")`, `apply_cloud_model`, and
+    `orbitq plan --clouds --seed`. Script: `scripts/fetch_cloud_climatology.py`.
+- **Exact scheduler.**
+  - `schedule_contacts(method="auto" | "exact" | "greedy")`: a mixed-integer program with
+    interval-graph maximal-clique constraints (tight and exact), solved by SciPy HiGHS.
+  - `auto` uses the exact solver for up to 3000 contacts. CLI: `--schedule`.
+  - Tested against brute-force enumeration.
+- **Trusted-relay keys**: `trusted_relay_key`, `CampaignPlan.relay_key` and `orbitq plan --relay A,B`.
+  Satellites act as XOR trusted nodes with an optional on-board key buffer (Liao et al., PRL 2018).
+- **CHSH Bell tests**: `chsh_from_qber`, `presets.werner_visibility_from_fidelity`, `chsh_statistical_error`,
+  `chsh_pass`, `presets.yin_chsh_check` and `orbitq validate bell`. With no fitted parameters,
+  S = 2.334 vs 2.37 ± 0.09 (2017) and 2.574 vs 2.56 ± 0.07 (2020).
+- **Monte Carlo uncertainty** (`orbitq.uncertainty`):
+  - `UncertaintySpec`, `monte_carlo_key` (median, 90 % interval, P(no key), Spearman
+    sensitivities), `pass_key_from_arrays`, `lognormal_interval`.
+  - CLI: `orbitq simulate --monte-carlo N --seed S`.
+- **AERONET sky check.** `presets.aeronet_sky_comparison` and `orbitq validate aeronet` compare
+  the RT sky with 24 GSFC almucantar scans (11 Jun 2019). The data file is reproduced
+  byte-for-byte by `scripts/fetch_aeronet_sky.py`.
+- **Surface albedo** for the RT sky: `SkyAtmosphere(surface_albedo=...)`, `vegetation_albedo`.
+- **Uplinks** (`orbitq.links`):
+  - Long-term turbulent beam spread, `uplink_transmittance`, `simulate_uplink_arrays`.
+  - CLI: `orbitq uplink`, and `orbitq validate uplink` against Ren et al. (Nature 2017):
+    52.43 / 40.95 dB vs 52 / 41 dB.
+  - New built-in station: Ngari, 5047 m.
+- **Inter-satellite links**: `isl_transmittance`, `isl_geometry` (Earth/atmosphere blockage),
+  `simulate_isl`, `diffraction_limited_divergence_urad`, and `orbitq isl`.
+- **1550 nm**:
+  - `extinction_at_wavelength` (Rayleigh λ⁻⁴·⁰⁸ plus aerosol Ångström);
+    `simulate_pass(spectral_extinction=True)` and `orbitq simulate --spectral`.
+  - `DETECTOR_PRESETS` / `detector_preset`: Si SPAD, InGaAs SPAD (gated and free-running), SNSPD.
+- **CV-QKD** (`orbitq.cvqkd`):
+  - GG02 homodyne/heterodyne with trusted detector noise and a symplectic Holevo bound (checked
+    numerically): `cv_key_rate`, `holevo_bound`, `mutual_information`, `optimal_modulation`.
+  - Fading excess noise (Dequal 2021), `plob_bound`, `cv_pass_key`.
+  - CLI: `orbitq benchmark --protocol cv`.
+- **Array and DataFrame output**: `simulate_pass_arrays` → `PassArrays` (`to_dict`,
+  `to_dataframe`, `to_results`, `from_results`). It is about 8× faster than building Pydantic rows.
+- **Scenario files** (`orbitq.scenario`, `orbitq run`):
+  - TOML/YAML/JSON, kinds `simulate`, `uplink`, `plan` and `isl`; paths are relative to the file.
+  - Five examples in `examples/scenarios/`. Documented in `docs/scenarios.md`.
+- `walker_from_spec("T/P/F@ALT[:INC]")`.
+- **Documentation and project hygiene**:
+  - MkDocs Material user guide (`mkdocs.yml`: home, getting started, tutorial, scenarios, CLI,
+    validation, physics), built in strict mode in CI and deployed together with the pdoc API
+    under `/api/`.
+  - physics.md §26–34 with 19 new references (60 in total).
+  - Notebook 07.
+  - Coverage XML, `scripts/coverage_badge.py` and a README badge.
+  - CI benchmark job (`benchmarks/run_benchmarks.py`, which fails on a > 3× slow-down against
+    `benchmarks/baseline.json`).
+
+### Changed
+- New extras: `optimize` (SciPy, for the exact scheduler), `yaml` (PyYAML) and `docs` (now with
+  mkdocs and mkdocs-material). `tomli` is a dependency on Python 3.10.
+- 642 tests (545 in 0.7.0) with 93 % branch coverage.
+
 ## 0.7.0 — 2026-11-30
 
 ### Added

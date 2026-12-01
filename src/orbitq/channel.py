@@ -452,6 +452,27 @@ def optimal_decoy_mu(
 # BBM92 entanglement-based QKD (dual downlink)
 # ---------------------------------------------------------------------------
 
+#: Typical single-photon detector parameters. ``efficiency`` is the detection
+#: efficiency at the design wavelength; ``dark_rate_hz`` the dark count rate;
+#: ``dead_time_s`` the recovery time. Sources: Hadfield, Nat. Photon. 3, 696 (2009);
+#: Zhang et al., Light Sci. Appl. 4, e286 (2015); Reddy et al., Optica 7, 1649 (2020).
+DETECTOR_PRESETS: dict[str, dict[str, float]] = {
+    "si_spad": {"wavelength_nm": 810.0, "efficiency": 0.60, "dark_rate_hz": 100.0, "dead_time_s": 50e-9},
+    "ingaas_spad": {"wavelength_nm": 1550.0, "efficiency": 0.20, "dark_rate_hz": 1.0e3, "dead_time_s": 10e-6},
+    "ingaas_free_running": {"wavelength_nm": 1550.0, "efficiency": 0.10, "dark_rate_hz": 2.0e3,
+                            "dead_time_s": 20e-6},
+    "snspd": {"wavelength_nm": 1550.0, "efficiency": 0.85, "dark_rate_hz": 100.0, "dead_time_s": 40e-9},
+}
+
+
+def detector_preset(name: str) -> dict[str, float]:
+    """Copy of a :data:`DETECTOR_PRESETS` entry (``si_spad``, ``ingaas_spad``, ``ingaas_free_running``, ``snspd``)."""
+    key = name.lower()
+    if key not in DETECTOR_PRESETS:
+        raise KeyError(f"unknown detector {name!r}; available: {', '.join(DETECTOR_PRESETS)}")
+    return dict(DETECTOR_PRESETS[key])
+
+
 def detector_live_fraction(
     incident_rate_hz: float | np.ndarray,
     dead_time_s: float = 0.0,
@@ -622,3 +643,75 @@ def pass_protocol_stats(
         "total_key_bits": float(arr.sum() * dt_s),
         "positive_fraction": float((arr > 0).mean()), "n_steps": len(arr),
     }
+
+
+# ---------------------------------------------------------------------------
+# Bell test (CHSH) on the entanglement-distribution link
+# ---------------------------------------------------------------------------
+
+_TSIRELSON = 2.0 * math.sqrt(2.0)
+
+
+def chsh_from_qber(qber: float | np.ndarray) -> float | np.ndarray:
+    """CHSH parameter of a Werner-type (isotropically noisy) Bell state with error rate ``Q``.
+
+    The correlation visibility is ``V = 1 − 2Q``, which is the same in every
+    measurement basis for white noise such as accidental coincidences. At
+    the optimal analyser angles ``S = 2√2 V`` (Clauser, Horne, Shimony & Holt
+    1969; Tsirelson bound 2√2). A local-realistic model requires
+    ``S ≤ 2``, i.e. ``Q < (1 − 1/√2)/2 ≈ 14.6 %``.
+    """
+    q = np.clip(np.asarray(qber, dtype=float), 0.0, 0.5)
+    s = _TSIRELSON * (1.0 - 2.0 * q)
+    return float(s) if np.ndim(qber) == 0 else s
+
+
+def qber_from_chsh(s_value: float) -> float:
+    """Inverse of :func:`chsh_from_qber`: the QBER implied by a measured CHSH value."""
+    return float(min(max((1.0 - s_value / _TSIRELSON) / 2.0, 0.0), 0.5))
+
+
+def chsh_statistical_error(n_coincidences: float, s_value: float) -> float:
+    """1σ statistical error of ``S`` from ``N`` coincidences split evenly over the four setting pairs.
+
+    Each correlator ``E = S/(2√2)`` is estimated from ``N/4`` events with
+    variance ``(1 − E²)/(N/4)``, so ``σ_S = 4 √((1 − E²)/N)``.
+    """
+    if n_coincidences <= 0:
+        return float("inf")
+    e = min(abs(s_value) / _TSIRELSON, 1.0)
+    return float(4.0 * math.sqrt((1.0 - e * e) / n_coincidences))
+
+
+def chsh_pass(
+    results_a: list,
+    results_b: list,
+    pair_rate_hz: float = 5.9e6,
+    coincidence_window_s: float = 2.5e-9,
+    intrinsic_error: float = 0.0,
+    **detector_kwargs: Any,
+) -> dict[str, float]:
+    """Expected CHSH violation over a simulated dual-downlink pass.
+
+    Per step, :func:`bbm92_parameters` gives true plus accidental coincidences
+    and the QBER. The pass ``S`` is computed from the count-weighted QBER
+    (:func:`chsh_from_qber`), its error from :func:`chsh_statistical_error`,
+    and ``violation_sigma = (S − 2)/σ_S``. Detector dead time and
+    afterpulsing (``dead_time_s`` and so on) are passed on.
+    """
+    joined = join_dual_downlink(results_a, results_b)
+    if not joined:
+        raise ValueError("the two passes share no time steps")
+    dt_s = (joined[1][0] - joined[0][0]).total_seconds() if len(joined) > 1 else 1.0
+    n = err = 0.0
+    for _, ra, rb in joined:
+        p = bbm92_parameters(ra.transmittance_eta, rb.transmittance_eta, pair_rate_hz, ra.background_rate_hz,
+                             rb.background_rate_hz, coincidence_window_s, intrinsic_error, **detector_kwargs)
+        c = (p["coincidence_hz"] + p["accidental_hz"]) * dt_s
+        n += c
+        err += c * p["qber"]
+    q = err / n if n > 0 else 0.5
+    s = float(chsh_from_qber(q))
+    sigma = chsh_statistical_error(n, s)
+    return {"chsh": s, "sigma": sigma, "violation_sigma": (s - 2.0) / sigma if math.isfinite(sigma) else 0.0,
+            "qber": q, "coincidences": n, "duration_s": dt_s * len(joined)}

@@ -1,0 +1,16 @@
+{
+  "orbitq": "0.8.0",
+  "python": "3.13.18",
+  "machine": "x86_64",
+  "date": "2026-12-01T07:41:25+00:00",
+  "results": {
+    "simulate_pass_arrays (3601 steps)": 0.004007175999959145,
+    "simulate_pass (3601 rows)": 0.032170845000109694,
+    "find_passes (1 day)": 0.01934437699992486,
+    "plan_campaign (6 sats \u00d7 4 stations \u00d7 1 day)": 0.21716409600003317,
+    "schedule_contacts exact (MILP)": 0.0015904419997241348,
+    "monte_carlo_key (50 samples)": 0.14846006000016132,
+    "sky_radiance_rt (1000 directions)": 0.07423195000001215,
+    "cv_key_rate (10^5 transmittances)": 0.017299026000273443
+  }
+}

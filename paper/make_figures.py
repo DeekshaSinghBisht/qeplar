@@ -434,5 +434,40 @@ for ext in ("pdf", "png"):
     fig.savefig(OUT / f"fig_realorbit.{ext}")
 plt.close(fig)
 
+# ---------------------------------------------------------------- v0.8 checks
+import orbitq as _oq
+from orbitq.links import micius_uplink_check
+from orbitq.presets import aeronet_sky_comparison, yin_chsh_check
+
+_bell = yin_chsh_check()
+numbers["v08_chsh"] = {ep: {"measured": v["measured_chsh"], "predicted": v["predicted_chsh"],
+                            "sigma": v["deviation_sigma"]} for ep, v in _bell["consistency"].items()}
+numbers["v08_chsh_forward_2017"] = [v["chsh_forward"] for v in _bell["forward_2017"].values()]
+_up = micius_uplink_check()
+numbers["v08_uplink_db"] = {f"{r['range_km']:.0f}km": {"measured": r["measured_db"], "model": r["model_db"],
+                                                       "no_turbulence": r["model_no_turbulence_db"]}
+                            for r in _up["rows"]}
+numbers["v08_uplink_rms_db"] = _up["rms_db"]
+numbers["v08_aeronet_vegetation"] = {
+    f"{wl:.0f}": {"median_ratio": v["median_ratio"], "rms_dex": v["rms_dex"], "within_x2": v["within_factor_2"]}
+    for wl, v in aeronet_sky_comparison("vegetation")["by_wavelength"].items()}
+_tle_iss = (L1, L2)
+_t0 = datetime(2024, 1, 1, 15, 7, tzinfo=timezone.utc)
+_cv = _oq.simulate_pass_arrays(_tle_iss, _oq.get_builtin_station("matera"), duration_s=600, step_s=5,
+                               start_time_utc=_t0, min_elevation_deg=10, weather="auto", wavelength_nm=1550,
+                               spectral_extinction=True, receiver_coupling="smf")
+numbers["v08_cv_1550_daylight_bits"] = _oq.cv_pass_key(_cv)["total_key_bits"]
+_ep = datetime(2025, 7, 1, 12, tzinfo=timezone.utc)
+_sats = _oq.walker_from_spec("6/3/1@500", _ep)
+_sts = [_oq.get_builtin_station(n) for n in ("matera", "graz", "xinglong", "bhubaneswar")]
+_plans = {cm: _oq.plan_campaign(_sats, _sts, _ep, days=3, cloud_model=cm) for cm in ("none", "expected")}
+numbers["v08_campaign_july"] = {cm: {"total_bits": p.total_key_bits, "by_station": p.key_by_station}
+                                for cm, p in _plans.items()}
+numbers["v08_relay_graz_xinglong_bits"] = _plans["expected"].relay_key("Graz", "Xinglong")["total_bits"]
+_u = _oq.monte_carlo_key(_tle_iss, _oq.get_builtin_station("matera"), n_samples=200, rng=1, duration_s=600,
+                         step_s=5, start_time_utc=_t0, min_elevation_deg=10)
+numbers["v08_mc_matera"] = {"nominal": _u.nominal_bits, "median": _u.median_bits,
+                            "p05": _u.interval_bits[0], "p95": _u.interval_bits[1]}
+
 (OUT / "numbers.json").write_text(json.dumps(numbers, indent=2, default=float))
 print(json.dumps(numbers, indent=2, default=float))

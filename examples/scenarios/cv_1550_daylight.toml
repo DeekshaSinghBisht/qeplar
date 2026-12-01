@@ -1,0 +1,28 @@
+# CV-QKD (GG02, homodyne) at 1550 nm in daylight with single-mode-fibre coupling.
+[scenario]
+kind = "simulate"
+name = "CV-QKD at 1550 nm, daylight, SMF-coupled"
+
+[satellite]
+tle_file = "iss.tle"
+
+[station]
+name = "matera"
+
+[simulation]
+start = "2024-01-01T15:07:00Z"
+duration_s = 600
+step_s = 5
+wavelength_nm = 1550
+spectral_extinction = true
+receiver_coupling = "smf"
+weather = "auto"
+sky_model = "radiative_transfer"
+min_elevation_deg = 10
+
+[protocol]
+name = "cv"
+detection = "homodyne"
+v_a = 4.0
+xi = 0.01
+symbol_rate_hz = 1e8

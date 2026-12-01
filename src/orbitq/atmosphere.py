@@ -92,6 +92,35 @@ def beer_lambert_transmittance(
 # Geometric loss
 # ---------------------------------------------------------------------------
 
+#: Rayleigh zenith optical depth at 810 nm (sea level, Bucholtz 1995) used to split
+#: an 810 nm extinction value into molecular and aerosol parts.
+RAYLEIGH_TAU_810 = 0.0186
+
+
+def extinction_at_wavelength(
+    extinction_per_km_810: float,
+    wavelength_nm: float,
+    angstrom_exponent: float = 1.3,
+    scale_height_km: float = ATMOSPHERE_SCALE_HEIGHT_KM,
+) -> float:
+    """Scale an extinction coefficient defined at 810 nm to ``wavelength_nm``.
+
+    The zenith optical depth ``τ₀ = α H`` is split into Rayleigh
+    (``τ_R(810) = 0.0186``, scaling as ``λ^−4.08``) and aerosol parts (the
+    remainder, scaling with the Ångström law ``λ^−α``). Molecular absorption
+    bands are ignored, so use wavelengths in the atmospheric windows (for
+    example 780–860, 1030–1070 and 1540–1570 nm). Clear night (0.02 km⁻¹): 810 nm →
+    0.020, 1064 nm → 0.013, 1550 nm → 0.0075 km⁻¹.
+    """
+    if wavelength_nm <= 0:
+        raise ValueError("wavelength_nm must be positive")
+    tau = extinction_per_km_810 * scale_height_km
+    tau_r = min(RAYLEIGH_TAU_810, tau)
+    tau_a = tau - tau_r
+    r = 810.0 / wavelength_nm
+    return (tau_r * r**4.08 + tau_a * r**angstrom_exponent) / scale_height_km
+
+
 def geometric_transmittance(
     slant_range_km: float | np.ndarray,
     telescope_diameter_m: float = 1.0,

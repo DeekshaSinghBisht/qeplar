@@ -117,6 +117,10 @@ _BUILTIN_STATIONS: dict[str, GroundStation] = {
     "lijiang": GroundStation(
         name="Lijiang", latitude_deg=26.693931, longitude_deg=100.029319, altitude_m=3233.0
     ),
+    # Micius uplink (teleportation) transmitter (Ren et al. 2017, Nature 549, 70; arXiv:1912.06317)
+    "ngari": GroundStation(
+        name="Ngari", latitude_deg=32.325853, longitude_deg=80.026161, altitude_m=5047.0
+    ),
 }
 
 

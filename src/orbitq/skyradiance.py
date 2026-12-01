@@ -47,9 +47,10 @@ OrbitQ's 1 kHz background reference.
 from __future__ import annotations
 
 import math
+from typing import Literal
 
 import numpy as np
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from orbitq.solar import sky_background_scale
 
@@ -186,6 +187,37 @@ class SkyAtmosphere(BaseModel):
     multiple_scattering: bool = Field(default=True, description="Apply the 1 + τ_s correction")
     n_los: int = Field(default=64, ge=8, le=1024, description="Quadrature points along the line of sight")
     n_sun: int = Field(default=32, ge=8, le=512, description="Quadrature points along each solar ray")
+    surface_albedo: float | Literal["vegetation"] = Field(
+        default=0.0,
+        description="Lambertian ground albedo for the ground-reflection term (0 = off, the v0.7 behaviour), or "
+                    "'vegetation' for a typical green-vegetation spectrum (see vegetation_albedo)",
+    )
+
+    @field_validator("surface_albedo")
+    @classmethod
+    def _albedo_range(cls, v: float | str) -> float | str:
+        if isinstance(v, (int, float)) and not 0.0 <= float(v) <= 1.0:
+            raise ValueError("surface_albedo must be in [0, 1] or 'vegetation'")
+        return v
+
+    def albedo_at(self, wavelength_nm: float) -> float:
+        """Surface albedo at ``wavelength_nm``."""
+        if self.surface_albedo == "vegetation":
+            return float(vegetation_albedo(wavelength_nm))
+        return float(self.surface_albedo)
+
+
+def vegetation_albedo(wavelength_nm: float | np.ndarray) -> float | np.ndarray:
+    """Typical green-vegetation Lambertian albedo with the red edge near 715 nm.
+
+    About 0.05 in the red and 0.30 on the near-infrared plateau, joined by a
+    logistic step of width 15 nm. These are generic values from vegetation
+    reflectance spectra (for example the ASTER/ECOSTRESS spectral library;
+    Baldridge et al. 2009), not fitted to any sky data.
+    """
+    w = np.asarray(wavelength_nm, dtype=float)
+    a = 0.05 + 0.25 / (1.0 + np.exp(-(w - 715.0) / 15.0))
+    return float(a) if a.ndim == 0 else a
 
 
 def solar_spectral_irradiance(wavelength_nm: float | np.ndarray) -> float | np.ndarray:
@@ -324,8 +356,35 @@ def sky_radiance_rt(
                + w_a * beta_a0 * np.exp(-hp / ha) * np.asarray(henyey_greenstein(cos_theta, g))[:, None])
         integrand = src * np.exp(-tau_sun - tau_los) * np.where(shadow, 0.0, 1.0)
         out[idx] = f_sun * ms * np.sum(integrand * ds, axis=1)
+    albedo = atm.albedo_at(wavelength_nm)
+    if albedo > 0.0:
+        out += _ground_reflection(vel, sel, albedo, f_sun, beta_r0 * hr * math.exp(-h0 / hr),
+                                  beta_a0 * ha * math.exp(-h0 / ha), w_a, g)
     res = out.reshape(shape)
     return float(res) if res.ndim == 0 else res
+
+
+def _ground_reflection(view_el_deg: np.ndarray, sun_el_deg: np.ndarray, albedo: float, f_sun: float,
+                       tau_r: float, tau_a: float, w_a: float, g: float) -> np.ndarray:
+    """Sky radiance from sunlight reflected by a Lambertian ground and scattered once back down.
+
+    The downwelling irradiance (plane-parallel, thin atmosphere) is
+    ``E = μ₀ F [e^{−τ m₀} + Σ_k (1 − e^{−τ_k,s m₀}) (1 − b_k)]`` with
+    hemispheric backscatter fractions ``b_R = ½`` and ``b_a ≈ (1 − g)/2``.
+    The ground radiance ``L_g = A E/π`` is then scattered back into the line
+    of sight, ``ΔL = L_g Σ_k b_k (1 − e^{−τ_k,s m_v})``, with a factor
+    ``1/(1 − A s̄)`` for multiple ground–sky reflections, where ``s̄ ≈ Σ b_k τ_k,s``.
+    """
+    mu0 = np.sin(np.radians(sun_el_deg))
+    lit = mu0 > 0.0
+    m0 = 1.0 / np.maximum(mu0, 0.05)
+    mv = 1.0 / np.maximum(np.sin(np.radians(np.maximum(view_el_deg, 0.0))), 0.05)
+    taus = ((tau_r, 0.5), (w_a * tau_a, 0.5 * (1.0 - g)))
+    tau_ext = tau_r + tau_a
+    e_down = mu0 * f_sun * (np.exp(-tau_ext * m0) + sum((1.0 - np.exp(-t * m0)) * (1.0 - b) for t, b in taus))
+    s_bar = sum(b * t for t, b in taus)
+    l_g = albedo * np.where(lit, e_down, 0.0) / math.pi / (1.0 - albedo * s_bar)
+    return np.asarray(l_g * sum(b * (1.0 - np.exp(-t * mv)) for t, b in taus))
 
 
 def radiance_to_background_scale(radiance_w_m2_sr_nm: float | np.ndarray) -> float | np.ndarray:

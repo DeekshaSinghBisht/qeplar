@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 import typer
 from rich.console import Console
@@ -175,6 +176,16 @@ def plan(
     telescope_diameter: float = typer.Option(1.0, "--telescope-diameter", help="Receiver diameter in m"),
     step: float = typer.Option(5.0, "--step", min=0.5, help="Per-pass simulation step (s)"),
     output: str | None = typer.Option(None, "--output", "-o", help="CSV of all contacts with a 'scheduled' flag"),
+    clouds: str = typer.Option(
+        "none", "--clouds",
+        help="Cloud model from bundled ERA5 statistics: none | expected (× monthly clear-night probability) | "
+             "sample (one random weather realisation)",
+    ),
+    seed: int | None = typer.Option(None, "--seed", help="Random seed for --clouds sample"),
+    schedule: str = typer.Option("auto", "--schedule", help="Scheduler: auto | exact (MILP, needs scipy) | greedy"),
+    relay: str | None = typer.Option(
+        None, "--relay", help="Also report trusted-relay key between two stations, e.g. --relay graz,xinglong",
+    ),
 ):
     """Plan a QKD campaign: satellites × stations × days → schedule and accumulated key."""
     from orbitq.constellation import (
@@ -191,6 +202,10 @@ def plan(
         raise typer.BadParameter(f"Invalid --protocol {protocol!r}. Valid: bb84, decoy, decoy_finite")
     if sky_model not in ("uniform", "cie", "radiative_transfer"):
         raise typer.BadParameter(f"Invalid --sky-model {sky_model!r}")
+    if clouds not in ("none", "expected", "sample"):
+        raise typer.BadParameter(f"Invalid --clouds {clouds!r}. Valid: none, expected, sample")
+    if schedule not in ("auto", "exact", "greedy"):
+        raise typer.BadParameter(f"Invalid --schedule {schedule!r}. Valid: auto, exact, greedy")
     try:
         stas = [get_builtin_station(n) for n in stations_opt.split(",") if n.strip()]
     except KeyError as exc:
@@ -218,7 +233,8 @@ def plan(
     result = plan_campaign(
         sats, stas, start_dt, days=days, setup_time_s=setup_time, satellite_exclusive=shared_terminal,
         min_elevation_deg=min_elevation, dark_only=not include_day, protocol=protocol,
-        step_s=step, **sim_kwargs,
+        step_s=step, schedule_method=schedule, cloud_model=clouds, rng=seed,  # type: ignore[arg-type]
+        **sim_kwargs,
     )
     console.print(
         f"[bold]{len(sats)} satellite(s) × {len(stas)} station(s) × {days:g} day(s)[/bold]: "
@@ -244,9 +260,131 @@ def plan(
     dropped = len([c for c in result.contacts if c.key_bits > 0]) - len(result.scheduled)
     if dropped > 0:
         console.print(f"{dropped} contact(s) with key dropped by station/terminal conflicts.")
+    if clouds == "expected":
+        console.print("Keys are climatological expectations: clear-sky key × P(night cloud cover ≤ 20 %) "
+                      "from ERA5 2014–2023.")
+    elif clouds == "sample":
+        cloudy = len([c for c in result.contacts if c.clear_probability == 0.0])
+        console.print(f"One weather realisation (seed {seed}): {cloudy} of {len(result.contacts)} contacts clouded out.")
+    if relay:
+        pair = [x.strip().lower() for x in relay.split(",")]
+        by_lower = {n.lower(): n for n in names}
+        if len(pair) != 2 or any(x not in by_lower for x in pair):
+            raise typer.BadParameter("--relay needs two of the planned --stations, e.g. --relay graz,xinglong")
+        rk = result.relay_key(by_lower[pair[0]], by_lower[pair[1]])
+        console.print(f"Trusted-relay key {by_lower[pair[0]]} ↔ {by_lower[pair[1]]}: "
+                      f"[bold]{rk['total_bits']:.3g} bits[/bold] (satellites as trusted nodes, K_A ⊕ K_B broadcast)")
     if output:
         write_contacts_csv(result, output)
         console.print(f"[green]Wrote {len(result.contacts)} contacts → {output}[/green]")
+
+
+@app.command()
+def run(
+    scenario: str = typer.Argument(..., help="Scenario file (.toml, .yaml/.yml or .json)"),
+    json_out: bool = typer.Option(False, "--json", help="Print the summary as JSON"),
+):
+    """Run a reproducible scenario file (simulate | uplink | plan | isl); see docs/scenarios.md."""
+    import json as _json
+
+    from orbitq.scenario import run_scenario
+
+    if not Path(scenario).exists():
+        raise typer.BadParameter(f"scenario file not found: {scenario}")
+    try:
+        summary = run_scenario(scenario)
+    except ImportError as exc:
+        console.print(str(exc), style="red", markup=False)
+        raise typer.Exit(code=2) from exc
+    except (ValueError, KeyError, TypeError) as exc:
+        raise typer.BadParameter(f"invalid scenario: {exc}") from exc
+    if json_out:
+        typer.echo(_json.dumps(summary, indent=2, default=str))
+        return
+    table = Table(title=f"Scenario: {summary['name']} ({summary['kind']})")
+    table.add_column("Quantity")
+    table.add_column("Value", justify="right")
+    for k, v in summary.items():
+        if k in ("name", "kind", "outputs", "monte_carlo"):
+            continue
+        if isinstance(v, float):
+            v = f"{v:.4g}"
+        elif isinstance(v, dict):
+            v = ", ".join(f"{kk} {vv:.3g}" if isinstance(vv, float) else f"{kk} {vv}" for kk, vv in v.items())
+        table.add_row(k.replace("_", " "), str(v))
+    console.print(table)
+    if "monte_carlo" in summary:
+        console.print(f"[bold]Monte Carlo:[/bold] {summary['monte_carlo']['text']}")
+    for f in summary.get("outputs", []):
+        console.print(f"[green]Wrote {f}[/green]")
+
+
+@app.command()
+def uplink(
+    tle: str = typer.Option(..., "--tle", "-t", help="Path to TLE file"),
+    station: str = typer.Option("ngari", "--station", "-s", help="Built-in transmitting station"),
+    start: str | None = typer.Option(None, "--start", help="Start time ISO 8601 (default: now)"),
+    duration: float = typer.Option(600.0, "--duration", help="Duration in seconds"),
+    step: float = typer.Option(5.0, "--step", help="Time step in seconds"),
+    divergence: float = typer.Option(14.0, "--divergence", help="Transmit beam divergence, 1/e² half-angle µrad"),
+    rx_diameter: float = typer.Option(0.3, "--rx-diameter", help="Satellite receiver diameter in m"),
+    wavelength: float = typer.Option(780.0, "--wavelength", help="Wavelength in nm"),
+    pointing_jitter: float = typer.Option(3.0, "--pointing-jitter", min=0.0, help="Ground pointing error µrad"),
+    output: str | None = typer.Option(None, "--output", "-o", help="Output CSV path"),
+):
+    """Simulate a ground → satellite uplink pass (turbulence-broadened beam)."""
+    from orbitq.links import simulate_uplink_arrays
+
+    try:
+        sta = get_builtin_station(station)
+    except KeyError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    if not Path(tle).exists():
+        raise typer.BadParameter(f"TLE file not found: {tle}")
+    arr = simulate_uplink_arrays(load_tle_file(tle), sta, duration_s=duration, step_s=step,
+                                 start_time_utc=_parse_start(start), wavelength_nm=wavelength,
+                                 divergence_urad=divergence, rx_diameter_m=rx_diameter,
+                                 pointing_jitter_urad=pointing_jitter)
+    if len(arr) == 0:
+        console.print("[yellow]No steps above the elevation mask.[/yellow]")
+        raise typer.Exit(code=1)
+    import numpy as np
+
+    loss = -10.0 * np.log10(np.maximum(arr.transmittance_eta, 1e-300))
+    console.print(f"Uplink {sta.name} → satellite: {len(arr)} steps, max elevation {arr.elevation_deg.max():.1f}°, "
+                  f"loss {loss.min():.1f}–{loss.max():.1f} dB (range {arr.slant_range_km.min():.0f}–"
+                  f"{arr.slant_range_km.max():.0f} km)")
+    if output:
+        write_pass_csv(arr.to_results(), output)
+        console.print(f"[green]Wrote {len(arr)} steps → {output}[/green]")
+
+
+@app.command()
+def isl(
+    tle_a: str = typer.Option(..., "--tle-a", help="TLE file of satellite A"),
+    tle_b: str = typer.Option(..., "--tle-b", help="TLE file of satellite B"),
+    start: str | None = typer.Option(None, "--start", help="Start time ISO 8601 (default: now)"),
+    duration: float = typer.Option(5400.0, "--duration", help="Duration in seconds"),
+    step: float = typer.Option(10.0, "--step", help="Time step in seconds"),
+    aperture: float = typer.Option(0.1, "--aperture", help="Transmit and receive aperture diameter in m"),
+    wavelength: float = typer.Option(810.0, "--wavelength", help="Wavelength in nm"),
+    pointing_jitter: float = typer.Option(0.5, "--pointing-jitter", min=0.0, help="RMS pointing error µrad"),
+):
+    """Inter-satellite QKD link: visibility, loss and decoy-BB84 key between two satellites."""
+    from orbitq.links import simulate_isl
+
+    for f in (tle_a, tle_b):
+        if not Path(f).exists():
+            raise typer.BadParameter(f"TLE file not found: {f}")
+    r = simulate_isl(load_tle_file(tle_a), load_tle_file(tle_b), _parse_start(start), duration, step,
+                     tx_diameter_m=aperture, rx_diameter_m=aperture, wavelength_nm=wavelength,
+                     pointing_jitter_urad=pointing_jitter)
+    vis = r["visible"]
+    console.print(f"Range {r['range_km'].min():.0f}–{r['range_km'].max():.0f} km, line of sight clear "
+                  f"{r['visible_fraction']:.0%} of the time")
+    if vis.any():
+        console.print(f"Loss {r['loss_db'][vis].min():.1f}–{r['loss_db'][vis].max():.1f} dB; "
+                      f"key {r['total_key_bits']:.3g} bits in {duration:g} s")
 
 
 @app.command()
@@ -293,6 +431,16 @@ def simulate(
     aod: float = typer.Option(
         0.1, "--aod", min=0.0, max=5.0, help="Aerosol optical depth at 550 nm (--sky-model radiative_transfer)",
     ),
+    monte_carlo: int = typer.Option(
+        0, "--monte-carlo", min=0, max=100000,
+        help="Also run N Monte Carlo samples (haze, turbulence, pointing, ±2.5 dB model error) and report the "
+             "90% range of the decoy-BB84 pass key",
+    ),
+    seed: int | None = typer.Option(None, "--seed", help="Random seed for --monte-carlo"),
+    spectral: bool = typer.Option(
+        False, "--spectral",
+        help="Scale the weather extinction from 810 nm to --wavelength (aerosol Ångström + Rayleigh λ⁻⁴)",
+    ),
 ):
     """Simulate a satellite pass → CSV of quantum channel parameters."""
     try:
@@ -315,28 +463,28 @@ def simulate(
         raise typer.BadParameter(f"TLE file not found: {tle}")
     line1, line2 = load_tle_file(tle)
     start_dt = _parse_start(start)
-    results = simulate_pass(
-        tle_lines=(line1, line2),
-        station=sta,
-        duration_s=duration,
-        step_s=step,
-        start_time_utc=start_dt,
-        wavelength_nm=wavelength,
-        telescope_diameter_m=telescope_diameter,
-        beam_divergence_urad=beam_divergence,
-        system_efficiency=system_efficiency,
-        weather=w,
-        extinction_per_km=extinction,
-        min_elevation_deg=min_elevation,
-        pointing_jitter_urad=pointing_jitter,
-        include_moon=not no_moon,
-        aperture_averaging=not point_receiver,
-        field_of_view_urad=field_of_view,
-        receiver_coupling=receiver_coupling,
-        rx_tracking_jitter_urad=rx_jitter,
-        sky_model=sky_model,
-        sky_atmosphere=SkyAtmosphere(aerosol_optical_depth_550=aod),
-    )
+    common: dict[str, Any] = {
+        "duration_s": duration,
+        "step_s": step,
+        "start_time_utc": start_dt,
+        "wavelength_nm": wavelength,
+        "telescope_diameter_m": telescope_diameter,
+        "beam_divergence_urad": beam_divergence,
+        "system_efficiency": system_efficiency,
+        "weather": w,
+        "extinction_per_km": extinction,
+        "min_elevation_deg": min_elevation,
+        "pointing_jitter_urad": pointing_jitter,
+        "include_moon": not no_moon,
+        "aperture_averaging": not point_receiver,
+        "field_of_view_urad": field_of_view,
+        "receiver_coupling": receiver_coupling,
+        "rx_tracking_jitter_urad": rx_jitter,
+        "sky_model": sky_model,
+        "sky_atmosphere": SkyAtmosphere(aerosol_optical_depth_550=aod),
+        "spectral_extinction": spectral,
+    }
+    results = simulate_pass(tle_lines=(line1, line2), station=sta, **common)
     if not results:
         console.print("[yellow]No steps in range (check TLE epoch / station / min-elevation).[/yellow]")
         # Still write header-only CSV so downstream tools don't crash
@@ -350,6 +498,13 @@ def simulate(
         f"η range: [{min(etas):.3g}, {max(etas):.3g}]  "
         f"max elevation: {max(r.elevation_deg for r in results):.1f}°"
     )
+    if monte_carlo:
+        from orbitq.uncertainty import monte_carlo_key
+
+        unc = monte_carlo_key((line1, line2), sta, n_samples=max(monte_carlo, 2), rng=seed, **common)
+        console.print(f"[bold]Monte Carlo ({max(monte_carlo, 2)} samples, decoy BB84):[/bold] {unc.summary()}")
+        sens = sorted(unc.sensitivity().items(), key=lambda kv: -abs(kv[1]))
+        console.print("Rank correlation with key: " + ", ".join(f"{k} {v:+.2f}" for k, v in sens))
     if receiver_coupling != "none":
         cs = [r.coupling_efficiency for r in results]
         console.print(f"Receiver coupling ({receiver_coupling}): {min(cs):.3f} to {max(cs):.3f}")
@@ -396,7 +551,8 @@ def benchmark(
     input_csv: str = typer.Option(..., "--input", "-i", help="Input pass CSV (station A for bbm92)"),
     protocol: str = typer.Option(
         "bb84", "--protocol",
-        help="bb84 (ideal single photons) | decoy (weak-coherent-pulse decoy BB84) | bbm92 (dual downlink)",
+        help="bb84 (ideal single photons) | decoy (weak-coherent-pulse decoy BB84) | bbm92 (dual downlink) "
+             "| cv (GG02 continuous-variable QKD; simulate with --receiver-coupling smf)",
     ),
     input_b: str | None = typer.Option(
         None, "--input-b", help="Second station's pass CSV (bbm92 only; same start and step as --input)",
@@ -437,11 +593,19 @@ def benchmark(
     ),
     paralyzable: bool = typer.Option(False, "--paralyzable", help="BBM92: paralyzable dead-time model"),
     afterpulse: float = typer.Option(0.0, "--afterpulse", min=0.0, max=0.99, help="BBM92: afterpulse probability"),
+    cv_va: float = typer.Option(4.0, "--cv-va", min=0.0, help="CV: modulation variance V_A (shot-noise units)"),
+    cv_xi: float = typer.Option(0.01, "--cv-xi", min=0.0, help="CV: excess noise at the channel input (SNU)"),
+    cv_detection: str = typer.Option("homodyne", "--cv-detection", help="CV: homodyne | heterodyne"),
+    cv_beta: float = typer.Option(0.95, "--cv-beta", min=0.0, max=1.0, help="CV: reconciliation efficiency β"),
+    cv_symbol_rate: float = typer.Option(1e8, "--cv-symbol-rate", min=0.0, help="CV: symbol rate in Hz"),
 ):
-    """Estimate the secret-key rate over a pass CSV (BB84, decoy BB84 or BBM92)."""
+    """Estimate the secret-key rate over a pass CSV (BB84, decoy BB84, BBM92 or CV-QKD)."""
     proto = protocol.lower()
-    if proto not in ("bb84", "decoy", "bbm92"):
-        raise typer.BadParameter(f"Unsupported protocol {protocol!r} (bb84 | decoy | bbm92)")
+    if proto not in ("bb84", "decoy", "bbm92", "cv"):
+        raise typer.BadParameter(f"Unsupported protocol {protocol!r} (bb84 | decoy | bbm92 | cv)")
+    if proto == "cv":
+        _benchmark_cv(input_csv, distance, cv_va, cv_xi, cv_detection, cv_beta, cv_symbol_rate)
+        return
     if fading and proto != "bb84":
         raise typer.BadParameter("--fading is only implemented for --protocol bb84")
     if proto == "decoy" and not 0.0 < nu < mu:
@@ -527,13 +691,49 @@ def benchmark(
         )
 
 
-VALIDATION_EXPERIMENTS = ("micius", "micius-campaign", "sota", "yin2020")
+def _benchmark_cv(input_csv: str, distance: float | None, v_a: float, xi: float, detection: str,
+                  beta: float, symbol_rate: float) -> None:
+    import numpy as np
+
+    from orbitq.cvqkd import cv_pass_key, plob_bound
+    from orbitq.propagation import PassArrays
+
+    if detection not in ("homodyne", "heterodyne"):
+        raise typer.BadParameter("--cv-detection must be homodyne or heterodyne")
+    if not Path(input_csv).exists():
+        raise typer.BadParameter(f"Input CSV not found: {input_csv}")
+    results = load_pass_csv(input_csv)
+    if distance is not None:
+        results = [r for r in results if r.slant_range_km <= distance]
+    if len(results) < 2:
+        console.print("[yellow]Fewer than two usable steps — CV key is zero.[/yellow]")
+        raise typer.Exit(code=0)
+    arr = PassArrays.from_results(results)
+    r = cv_pass_key(arr, v_a=v_a, xi=xi, beta=beta, detection=detection,  # type: ignore[arg-type]
+                    symbol_rate_hz=symbol_rate)
+    plob = float(np.sum(plob_bound(np.asarray(arr.transmittance_eta)) * symbol_rate) * arr.step_s)
+    table = Table(title=f"GG02 CV-QKD ({detection}) over {len(results)} steps")
+    table.add_column("Quantity")
+    table.add_column("Value", justify="right")
+    table.add_row("Mean transmittance", f"{float(np.mean(arr.transmittance_eta)):.3g}")
+    table.add_row("V_A / ξ / β", f"{v_a:g} / {xi:g} / {beta:g}")
+    table.add_row("Steps with positive key", f"{r['positive_fraction']:.0%}")
+    table.add_row("Mean SKR (bit/s)", f"{r['mean_skr_hz']:.4g}")
+    table.add_row("Total key bits (asymptotic)", f"{r['total_key_bits']:.4g}")
+    table.add_row("PLOB bound over the pass (bits)", f"{plob:.4g}")
+    console.print(table)
+    console.print("[dim]Asymptotic, collective attacks; the pass transmittance includes the detector "
+                  "efficiency (treated as untrusted). Fading excess noise from the scintillation index "
+                  "is included.[/dim]")
+
+
+VALIDATION_EXPERIMENTS = ("micius", "micius-campaign", "sota", "yin2020", "bell", "aeronet", "uplink")
 
 
 @app.command()
 def validate(
     experiment: str = typer.Argument(
-        "micius", help="Published experiment: micius | micius-campaign | sota | yin2020"
+        "micius", help="Published experiment: micius | micius-campaign | sota | yin2020 | bell | aeronet | uplink"
     ),
     fitted: bool = typer.Option(
         True, "--fitted/--no-fit",
@@ -547,6 +747,9 @@ def validate(
     micius-campaign  All 23 Micius orbits of Extended Data Table 2 (out-of-sample rates)
     sota             SOCRATES/SOTA → NICT Koganei, 5 Aug 2016 (Takenaka et al., Nat. Photon. 2017)
     yin2020          Micius entanglement downlinks to Delingha/Nanshan/Lijiang (Yin et al. 2017, 2020)
+    bell             CHSH Bell tests of Yin et al. 2017 (S = 2.37) and 2020 (S = 2.56)
+    aeronet          Daytime sky radiance vs AERONET almucantar scans (NASA GSFC, 11 Jun 2019)
+    uplink           Ngari → Micius uplink loss, 41–52 dB (Ren et al., Nature 2017)
     """
     exp = experiment.lower()
     if exp == "micius":
@@ -557,10 +760,83 @@ def validate(
         _validate_sota()
     elif exp == "yin2020":
         _validate_yin2020()
+    elif exp == "bell":
+        _validate_bell()
+    elif exp == "aeronet":
+        _validate_aeronet()
+    elif exp == "uplink":
+        _validate_uplink()
     else:
         raise typer.BadParameter(
             f"Unknown experiment {experiment!r} (available: {', '.join(VALIDATION_EXPERIMENTS)})"
         )
+
+
+def _validate_uplink() -> None:
+    from orbitq.links import MICIUS_UPLINK, micius_uplink_check
+
+    r = micius_uplink_check()
+    m = MICIUS_UPLINK
+    t = Table(title="Ngari → Micius uplink (Ren et al., Nature 549, 70, 2017)")
+    for col in ("Range (km)", "Elevation (°)", "Measured (dB)", "Published budget (dB)", "OrbitQ (dB)",
+                "No turbulence (dB)", "Beam radius (m)", "r0 (cm)"):
+        t.add_column(col, justify="right")
+    for row in r["rows"]:
+        t.add_row(f"{row['range_km']:.0f}", f"{row['elevation_deg']:.1f}", f"{row['measured_db']:.1f}",
+                  f"{row['published_budget_db']:.1f}", f"{row['model_db']:.2f}",
+                  f"{row['model_no_turbulence_db']:.2f}", f"{row['beam_radius_m']:.1f}", f"{100 * row['r0_m']:.1f}")
+    console.print(t)
+    console.print(f"rms model − measured = {r['rms_db']:.2f} dB. Inputs: {m['divergence_urad']:g} µrad divergence "
+                  f"(measured locally), {m['pointing_jitter_urad']:g} µrad jitter, {m['rx_diameter_m']:g} m receiver, "
+                  f"{m['system_loss_db']:g} dB antenna + coupling + detection (published budget), clear-night "
+                  "extinction and HV turbulence at 5047 m. Nothing is fitted to the measured loss.")
+
+
+def _validate_bell() -> None:
+    from orbitq.presets import yin_chsh_check
+
+    r = yin_chsh_check()
+    t = Table(title="CHSH Bell tests on Micius entanglement distribution (Yin et al. 2017, 2020)")
+    for col in ("Data set", "Published input", "S measured", "S = 2√2 V", "Deviation"):
+        t.add_column(col, justify="right")
+    for ep, v in r["consistency"].items():
+        t.add_row(ep, v["input"], f"{v['measured_chsh']:.2f} ± {v['measured_err']:.2f}",
+                  f"{v['predicted_chsh']:.3f}", f"{v['deviation_sigma']:+.2f} σ")
+    console.print(t)
+    c17 = r["consistency"]["2017"]
+    console.print(f"2017: the statistical error expected from 1167 trials is ±{c17['predicted_err']:.3f} "
+                  f"(published ±0.09); the on-board source fidelity 0.907 caps S at {c17['source_limit_chsh']:.2f}.")
+    f = Table(title=f"2017 Delingha–Lijiang pass, forward model ({r['window_s']:.0f} s with both ≥ 10°)")
+    for col in ("Background / station", "Accidental fraction", "QBER (accidentals)", "S upper bound",
+                "S forward (source F)", "Implied e_d"):
+        f.add_column(col, justify="right")
+    for v in r["forward_2017"].values():
+        f.add_row(f"{v['background_hz']:.0f} cps", f"{v['accidental_fraction']:.1%}", f"{v['qber_accidental']:.2%}",
+                  f"{v['chsh_upper_bound']:.2f}", f"{v['chsh_forward']:.2f}", f"{v['implied_intrinsic_error']:.1%}")
+    console.print(f)
+    console.print("Accidentals from the modelled two-link loss alone allow S ≈ 2.7. Adding the source error "
+                  "from the published on-board fidelity (0.907) predicts S = 2.37–2.43 against the measured "
+                  "2.37 ± 0.09. No parameter is fitted to the Bell data.")
+
+
+def _validate_aeronet() -> None:
+    from orbitq.presets import aeronet_sky_comparison
+
+    t = Table(title="Sky radiance: radiative transfer model vs AERONET almucantars, GSFC 2019-06-11")
+    for col in ("λ (nm)", "Albedo", "Points", "Median ratio", "rms (dex)", "Within ×2",
+                "Θ 6–20°", "20–60°", "60–100°", "100–180°"):
+        t.add_column(col, justify="right")
+    for alb in (0.0, "vegetation"):
+        r = aeronet_sky_comparison(alb)
+        for wl, v in r["by_wavelength"].items():
+            b = v["bands"]
+            t.add_row(f"{wl:.0f}", str(alb), str(v["n"]), f"{v['median_ratio']:.2f}", f"{v['rms_dex']:.3f}",
+                      f"{v['within_factor_2']:.0%}", *(f"{b.get(k, float('nan')):.2f}"
+                                                        for k in ("6-20", "20-60", "60-100", "100-180")))
+    console.print(t)
+    console.print(f"{r['n_clear_scans']} of {r['n_scans']} scans pass the AERONET symmetry cloud screen. "
+                  "Inputs are only the measured AOD and Ångström exponent. The aureole (Θ < 20°) is "
+                  "over-predicted by the single Henyey–Greenstein phase function.")
 
 
 def _ratio_table(title: str) -> Table:

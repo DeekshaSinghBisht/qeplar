@@ -2,6 +2,12 @@
 
 **Space-quantum channel simulation — from TLE orbital data to quantum noise models.**
 
+[![CI](https://github.com/orbitq/orbitq/actions/workflows/ci.yml/badge.svg)](https://github.com/orbitq/orbitq/actions/workflows/ci.yml)
+![coverage](docs/badges/coverage.svg)
+[![docs](https://img.shields.io/badge/docs-mkdocs-blue)](https://orbitq.github.io/orbitq/)
+![python](https://img.shields.io/badge/python-3.10%E2%80%933.13-blue)
+![license](https://img.shields.io/badge/license-MIT-green)
+
 OrbitQ bridges astrodynamics and quantum information theory. Give it a satellite
 Two-Line Element (TLE) set and a ground station, and it returns a rigorous,
 time-dependent quantum channel model: transmittance $\eta(t)$, background photon
@@ -30,12 +36,33 @@ Requires Python 3.10+.
 
 ## Documentation
 
-* **API reference** (generated with pdoc, one page per module and full-text search).
-  Build it locally with `pip install -e ".[docs]" && python scripts/build_api_docs.py`
-  and open `docs/api/index.html`. CI publishes it to GitHub Pages from `main`.
+* **User guide** (MkDocs Material): [getting started](docs/getting-started.md),
+  [tutorial](docs/tutorial.md), [scenario files](docs/scenarios.md), [CLI](docs/cli.md) and
+  [validation](docs/validation.md). Run `mkdocs serve` locally. CI builds it in strict mode and
+  publishes it with the API reference under `/api/` to GitHub Pages.
+* **API reference** (generated with pdoc, one page per module and full-text search):
+  `python scripts/build_api_docs.py`, then open `docs/api/index.html`.
 * **Physics and validation:** [`docs/physics.md`](docs/physics.md) has the equations,
-  approximations and 41 references.
-* **Tutorials:** the notebooks in [`docs/examples/`](docs/examples).
+  approximations and 60 references.
+* **Tutorials:** the 7 notebooks in [`docs/examples/`](docs/examples).
+
+## New in v0.8
+
+| Feature | API / CLI |
+|---|---|
+| ERA5 cloud climatology (2014–2023) for every built-in station; cloud-weighted or Markov-sampled campaigns | `cloud_climatology`, `plan_campaign(cloud_model=...)`, `orbitq plan --clouds expected` |
+| Exact MILP scheduler (interval-graph clique formulation, SciPy HiGHS) | `schedule_contacts(method="exact")`, `--schedule exact` |
+| Trusted-relay (XOR) keys between stations, Micius-style | `trusted_relay_key`, `CampaignPlan.relay_key`, `--relay graz,xinglong` |
+| CHSH Bell tests: $S = 2.33$ / $2.57$ vs measured $2.37 \pm 0.09$ / $2.56 \pm 0.07$ | `chsh_pass`, `orbitq validate bell` |
+| Monte Carlo uncertainty bands and sensitivity ranks | `monte_carlo_key`, `orbitq simulate --monte-carlo 200` |
+| Daytime sky checked against AERONET (median ratio 0.93–0.99, 675–1020 nm) and a surface-albedo term | `aeronet_sky_comparison`, `orbitq validate aeronet` |
+| Uplinks (turbulence-broadened beam): 52.4 / 41.0 dB vs measured 52 / 41 dB (Ren et al. 2017) | `simulate_uplink_arrays`, `orbitq uplink`, `orbitq validate uplink` |
+| Inter-satellite links with Earth-blockage geometry | `simulate_isl`, `orbitq isl` |
+| 1550 nm: spectral extinction, InGaAs/SNSPD detector presets | `spectral_extinction=True`, `--spectral`, `detector_preset` |
+| CV-QKD (GG02, homodyne/heterodyne, fading excess noise, PLOB bound) | `cv_pass_key`, `orbitq benchmark --protocol cv` |
+| NumPy arrays and pandas DataFrames | `simulate_pass_arrays` → `PassArrays.to_dataframe()` |
+| Reproducible TOML/YAML/JSON scenarios | `orbitq run examples/scenarios/campaign.yaml` |
+| Coverage badge, CI benchmarks (fail at > 3× slow-down), MkDocs site | `benchmarks/`, `mkdocs.yml` |
 
 ## Quickstart (CLI)
 
@@ -63,6 +90,13 @@ orbitq validate micius
 # 5. Plan a 3-day campaign: 6-satellite Walker constellation × 4 stations
 orbitq plan --walker 6/3/1@500 --stations matera,graz,xinglong,bhubaneswar \
     --days 3 --start 2025-03-10T12:00:00Z --output campaign.csv
+
+# 6. The same, with ERA5 clouds, the exact scheduler and a trusted relay (v0.8)
+orbitq plan --walker 6/3/1@500 --stations matera,graz,xinglong,bhubaneswar \
+    --days 3 --start 2025-07-01T12:00:00Z --clouds expected --schedule exact --relay graz,xinglong
+
+# 7. Reproducible scenario files (TOML / YAML / JSON)
+orbitq run examples/scenarios/cv_1550_daylight.toml
 ```
 
 ### Constellations and campaign planning (v0.7)
@@ -252,7 +286,12 @@ noisy = inject_stim_schedule(memory, results, qubits=[0, 2, 4, 6, 8],
 | Sky radiance | CIE S 011 standard clear skies; spherical single-scattering radiative transfer (Rayleigh + Henyey–Greenstein aerosol, Earth shadow) |
 | Detectors | Non-paralyzable / paralyzable dead time, saturation, afterpulsing (BBM92) |
 | Campaigns | Multi-satellite × multi-station contact prediction, conflict-free scheduling (weighted interval DP / greedy), daily key accumulation, Walker constellations |
-| Engine | Fully vectorised: one SGP4 array call per pass, ~25× faster than v0.6 with identical outputs |
+| Engine | Fully vectorised: one SGP4 array call per pass, ~25× faster than v0.6 with identical outputs; `PassArrays` output |
+| Clouds | ERA5 night-time cloud-cover histograms + two-state Markov persistence per station and month |
+| Scheduling | Exact MILP (interval-graph cliques) or greedy; trusted-relay XOR keys |
+| Bell / CV | CHSH $S = 2\sqrt2(1-2Q)$; GG02 CV-QKD with symplectic Holevo bound and fading excess noise |
+| Uplink / ISL | Long-term beam spread $W_{LT}^2 = (\theta L)^2 + 2(2L/k\rho_0)^2$; vacuum diffraction with Earth blockage |
+| Uncertainty | Monte Carlo over extinction, $C_n^2$, pointing and a 2.5 dB model offset |
 
 Full derivations and citations: [`docs/physics.md`](docs/physics.md).
 
@@ -276,9 +315,11 @@ Full derivations and citations: [`docs/physics.md`](docs/physics.md).
 * `docs/examples/04_validation_finite_key_and_night_sky.ipynb`: Micius validation, finite-key block sizes, aperture averaging and moonlight
 * `docs/examples/05_real_orbit_validation_sota_and_micius_campaign.ipynb`: SOCRATES/SOTA clock Doppler, the 23-orbit Micius campaign, and the measured decoy statistics
 * `docs/examples/06_constellations_sky_radiance_and_detectors.ipynb`: campaign planning with a Walker constellation, sun-angle sky models, and BBM92 detector saturation
+* `docs/examples/07_clouds_uncertainty_cv_and_links.ipynb`: ERA5 clouds, exact scheduling and relay keys, Monte Carlo bands, CHSH, CV-QKD at 1550 nm, uplinks and inter-satellite links
+* `examples/scenarios/`: five ready-to-run scenario files (`orbitq run ...`)
 * `examples/demo.py`: a script that runs every step from TLE to the exports
 
-## Validation against three real experiments (historical Space-Track orbits)
+## Validation against real experiments (historical Space-Track orbits)
 
 Since v0.4 every validation run uses the **real orbit**: the last Space-Track element
 set published before the event. The element sets ship in `orbitq/data/historical_tles.json`
@@ -289,7 +330,16 @@ orbitq validate micius           # Micius → Xinglong, 19 Dec 2016 (Liao et al.
 orbitq validate micius-campaign  # all 23 orbits of Liao et al. Extended Data Table 2
 orbitq validate sota             # SOCRATES/SOTA → NICT Koganei, 5 Aug 2016 (Takenaka et al., Nat. Photon. 2017)
 orbitq validate yin2020          # Micius entanglement downlinks (Yin et al., Science 2017 & Nature 2020)
+orbitq validate bell             # CHSH S of Yin et al. 2017 / 2020 (v0.8)
+orbitq validate uplink           # Ngari → Micius uplink loss (Ren et al., Nature 2017) (v0.8)
+orbitq validate aeronet          # daytime sky radiance vs AERONET almucantars (v0.8)
 ```
+
+**v0.8 forward checks (nothing fitted).** CHSH: $S$ = 2.334 vs 2.37 ± 0.09 (2017) and 2.574 vs
+2.56 ± 0.07 (2020). A forward model of the 2017 pass gives 2.37–2.43. Uplink: 52.43 / 40.95 dB vs
+52 / 41 dB at 1400 / 500 km (rms 0.30 dB). AERONET GSFC, 24 scans: median model/measured
+radiance 0.97 / 0.99 / 0.93 at 675 / 870 / 1020 nm with a vegetation albedo, 91–92 % within ×2.
+See [`docs/validation.md`](docs/validation.md).
 
 **Micius, 19 Dec 2016.** The link parameters are taken as published. One fitted parameter
 (the extinction, which lumps unmodelled losses) is matched to the measured detection total:
@@ -383,16 +433,26 @@ the LaTeX source compiles with `tectonic paper/orbitq.tex`.
 | BBM92, Micius-like 67 dB dual downlink | 1.2 coincidences/s, QBER 4 %, 0.3 bit/s asymptotic (experiment: 0.12 bit/s finite-key) |
 | Finite-key BBM92 vs Yin et al. 2020 | 375 vs 372 secure bits at f_EC = 1, ε = 10⁻⁹; never above the published value |
 | Pass predictor vs 1 s brute-force scan | same passes, peak elevation within 0.05° |
+| CHSH vs Yin et al. 2017 / 2020 (v0.8) | S = 2.334 / 2.574 vs 2.37 ± 0.09 / 2.56 ± 0.07 (−0.4σ / +0.2σ) |
+| Uplink vs Ren et al. 2017 (v0.8) | 52.43 / 40.95 dB vs 52 / 41 dB, rms 0.30 dB, no fit |
+| RT sky vs AERONET GSFC almucantars (v0.8) | median ratio 0.93–0.99, rms 0.16–0.24 dex, 91–92 % within ×2 |
+| GG02 Holevo bound vs numerical covariance-matrix diagonalisation (v0.8) | agreement to 10⁻⁹ |
+| MILP scheduler vs brute-force enumeration (v0.8) | identical optimum on 6 random instances |
+| AERONET data file vs `scripts/fetch_aeronet_sky.py` | identical |
 
 ## Known limitations
 
 * The radiative-transfer sky is single-scattering with a first-order
   multiple-scattering correction. Deep twilight (sun below −6°) falls back to the
-  empirical curve, and there is no ground albedo, polarisation or clouds. Turbid or
+  empirical curve. Ground albedo is optional (v0.8), and there is no polarisation. Turbid or
   cloudy skies need DISORT or libRadtran. Moonlight uses a V-band model (KS91)
   scaled by λ⁻⁴.
-* With one terminal per satellite, the campaign scheduler is a greedy heuristic,
-  because that coupled problem is NP-hard. It is not guaranteed optimal.
+* The exact scheduler (MILP) needs SciPy and is used up to 3000 contacts. Larger problems fall
+  back to the greedy heuristic, which is not guaranteed optimal. Cloud statistics are ERA5
+  grid-box (~31 km) averages, so `P(clear)` is a first-order estimate of cloud-free line of sight.
+* CV-QKD rates are asymptotic (collective attacks). The uplink model uses the long-term beam
+  spread with no adaptive-optics pre-compensation. Inter-satellite links ignore stray light
+  from the sun and Earth.
 * Default clear-sky losses are optimistic: against Micius they overpredict
   counts by about 3× until `extinction_per_km` is calibrated. Receiver
   coupling loss is available (`receiver_coupling=`), but it is off by default
@@ -417,7 +477,7 @@ the LaTeX source compiles with `tectonic paper/orbitq.tex`.
 
 ```text
 src/orbitq/
-├── cli.py          # Typer CLI (simulate / passes / plan / export / benchmark / validate / stations)
+├── cli.py          # Typer CLI (simulate / passes / plan / run / uplink / isl / export / benchmark / validate / stations)
 ├── models.py       # Pydantic models (Station, Config, PassResult)
 ├── propagation.py  # SGP4 orbital math + pass geometry
 ├── atmosphere.py   # Turbulence & attenuation models
@@ -429,12 +489,22 @@ src/orbitq/
 ├── passes.py       # Pass prediction (AOS / TCA / LOS, illumination)
 ├── presets.py      # Published experiments: Micius QKD (+campaign), Micius entanglement, SOTA
 ├── solar.py        # Sun & moon position, twilight + moonlight sky background
-├── skyradiance.py  # CIE standard skies + radiative-transfer sky radiance
-└── data/historical_tles.json  # Space-Track element sets used by the validations
-scripts/fetch_historical_tles.py  # Rebuilds data/historical_tles.json from the public archive
-scripts/build_api_docs.py         # Generates the pdoc API reference into docs/api/
-tests/              # 545 unit, property, validation & integration tests (Python 3.10–3.13)
-docs/physics.md     # Equations & literature citations (41 references)
+├── skyradiance.py  # CIE standard skies + radiative-transfer sky radiance (+ surface albedo)
+├── clouds.py       # ERA5 cloud climatology, clear-night Markov sampling (v0.8)
+├── links.py        # Uplinks and inter-satellite links (v0.8)
+├── cvqkd.py        # GG02 continuous-variable QKD, PLOB bound (v0.8)
+├── uncertainty.py  # Monte Carlo key uncertainty (v0.8)
+├── scenario.py     # TOML / YAML / JSON scenario runner (v0.8)
+└── data/           # Space-Track TLEs, ERA5 cloud climatology, AERONET sky scans
+scripts/fetch_historical_tles.py   # Rebuilds data/historical_tles.json from the public archive
+scripts/fetch_cloud_climatology.py # Rebuilds data/cloud_climatology.json (Open-Meteo ERA5)
+scripts/fetch_aeronet_sky.py       # Rebuilds the AERONET data file (byte-identical)
+scripts/build_api_docs.py          # Generates the pdoc API reference into docs/api/
+scripts/coverage_badge.py          # coverage.xml → docs/badges/coverage.svg
+benchmarks/run_benchmarks.py       # Performance suite; CI fails on a > 3× regression
+examples/scenarios/                # Ready-to-run scenario files
+tests/              # 642 unit, property, validation & integration tests, 93 % branch coverage (Python 3.10–3.13)
+docs/               # MkDocs user guide, physics.md (60 references), notebooks
 paper/              # IEEE-style software paper (orbitq.tex/pdf) + JOSS-style paper.md
 ```
 
@@ -442,7 +512,8 @@ paper/              # IEEE-style software paper (orbitq.tex/pdf) + JOSS-style pa
 
 ```bash
 pip install -e ".[dev]"
-pytest
+pytest                                   # 642 tests, ~30 s, 93 % branch coverage
+python benchmarks/run_benchmarks.py --check benchmarks/baseline.json
 ```
 
 ## Contributing

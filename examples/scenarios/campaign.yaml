@@ -1,0 +1,17 @@
+# Three-day campaign of a 6-satellite sun-synchronous Walker constellation,
+# with climatological cloud weighting, the exact scheduler and a trusted relay.
+scenario:
+  kind: plan
+  name: Walker 6/3/1 over Europe and Asia
+constellation:
+  walker: "6/3/1@500"
+  start: "2025-03-10T12:00:00Z"
+  stations: [matera, graz, xinglong, bhubaneswar]
+planning:
+  days: 3
+  cloud_model: expected
+  schedule_method: exact
+  relay: [graz, xinglong]
+output:
+  csv: out/campaign_contacts.csv
+  json: out/campaign.json

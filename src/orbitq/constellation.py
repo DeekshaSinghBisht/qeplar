@@ -182,6 +182,22 @@ def sun_synchronous_inclination_deg(altitude_km: float) -> float:
     return math.degrees(math.acos(c))
 
 
+def walker_from_spec(spec: str, epoch_utc: datetime, name_prefix: str = "QSAT") -> list[Satellite]:
+    """Walker-delta constellation from ``"T/P/F@ALT_KM[:INC_DEG]"`` (sun-synchronous if INC is omitted).
+
+    Example: ``walker_from_spec("12/3/1@500", t0)`` or ``"24/4/1@550:53"``.
+    """
+    try:
+        tpf, _, rest = spec.partition("@")
+        t_s, p_s, f_s = tpf.split("/")
+        alt_s, _, inc_s = rest.partition(":")
+        alt = float(alt_s)
+        inc = float(inc_s) if inc_s else sun_synchronous_inclination_deg(alt)
+        return walker_constellation(int(t_s), int(p_s), int(f_s), inc, alt, epoch_utc, name_prefix=name_prefix)
+    except (ValueError, TypeError) as exc:
+        raise ValueError(f"invalid Walker spec {spec!r} (expected T/P/F@ALT_KM[:INC_DEG]): {exc}") from exc
+
+
 def walker_constellation(
     total: int,
     planes: int,
@@ -225,6 +241,10 @@ class Contact(BaseModel):
     mean_qber: float = Field(ge=0.0, le=0.5, description="Count-weighted mean QBER (p_err / 2)")
     mean_skr_hz: float = Field(ge=0.0)
     protocol: str
+    clear_probability: float = Field(default=1.0, ge=0.0, le=1.0,
+                                     description="Probability of a cloud-free night (1 without a cloud model)")
+    clear_sky_key_bits: float | None = Field(default=None, ge=0.0,
+                                             description="Key before cloud weighting (None without a cloud model)")
 
     @property
     def start(self) -> datetime:
@@ -389,11 +409,63 @@ def _weighted_interval_schedule(items: list[Contact], setup_s: float) -> list[Co
     return chosen[::-1]
 
 
+def _exact_schedule(pool: list[Contact], setup_s: float, satellite_exclusive: bool) -> list[Contact] | None:
+    """Maximum-key conflict-free subset by mixed-integer programming (``scipy.optimize.milp``).
+
+    Conflicts form interval graphs (per station, intervals padded by the setup
+    time; per satellite, the raw intervals). The maximal cliques of an
+    interval graph are the sets of intervals that contain some interval's
+    start, so ``Σ_{j∈clique} x_j ≤ 1`` for those cliques is an exact and tight
+    formulation. Returns ``None`` if SciPy is unavailable or the solver fails.
+    """
+    try:
+        from scipy.optimize import Bounds, LinearConstraint, milp
+        from scipy.sparse import lil_matrix
+    except ImportError:  # pragma: no cover - SciPy is optional
+        return None
+    n = len(pool)
+    if n == 0:
+        return []
+    t0 = min(c.start for c in pool)
+    start = np.array([(c.start - t0).total_seconds() for c in pool])
+    end = np.array([(c.end - t0).total_seconds() for c in pool])
+    rows: list[np.ndarray] = []
+    groups: list[tuple[dict[str, list[int]], float]] = []
+    by_station: dict[str, list[int]] = defaultdict(list)
+    by_sat: dict[str, list[int]] = defaultdict(list)
+    for i, c in enumerate(pool):
+        by_station[c.station].append(i)
+        by_sat[c.satellite].append(i)
+    groups.append((by_station, setup_s))
+    if satellite_exclusive:
+        groups.append((by_sat, 0.0))
+    for grp, pad in groups:
+        for members in grp.values():
+            m = np.array(members)
+            for i in m:
+                clique = m[(start[m] <= start[i]) & (start[i] < end[m] + pad)]
+                if clique.size > 1:
+                    rows.append(clique)
+    w = np.array([c.key_bits for c in pool])
+    if rows:
+        a = lil_matrix((len(rows), n))
+        for r, cl in enumerate(rows):
+            a[r, cl] = 1.0
+        cons = [LinearConstraint(a.tocsr(), -np.inf, 1.0)]
+    else:
+        cons = []
+    res = milp(c=-w, constraints=cons, integrality=np.ones(n), bounds=Bounds(0, 1))
+    if not res.success or res.x is None:
+        return None
+    return [pool[i] for i in np.flatnonzero(res.x > 0.5)]
+
+
 def schedule_contacts(
     contacts: Sequence[Contact],
     setup_time_s: float = 60.0,
     satellite_exclusive: bool = True,
     min_key_bits: float = 0.0,
+    method: Literal["auto", "exact", "greedy"] = "auto",
 ) -> list[Contact]:
     """Choose a conflict-free subset of contacts that maximises the total key.
 
@@ -410,7 +482,16 @@ def schedule_contacts(
         with one already chosen.
     min_key_bits:
         Ignore contacts below this key (for example passes with no key).
+    method:
+        ``"exact"`` solves the coupled problem to optimality with a MILP
+        (needs SciPy ≥ 1.9; see :func:`_exact_schedule`). ``"greedy"`` uses the
+        highest-key-first heuristic. ``"auto"`` (default) is exact when SciPy is
+        installed and there are at most 3000 contacts, otherwise greedy. Without
+        satellite exclusivity, every method is exact (per-station dynamic
+        programming).
     """
+    if method not in ("auto", "exact", "greedy"):
+        raise ValueError("method must be 'auto', 'exact' or 'greedy'")
     if setup_time_s < 0:
         raise ValueError("setup_time_s must be non-negative")
     pool = [c for c in contacts if c.key_bits > min_key_bits or (min_key_bits == 0.0 and c.key_bits > 0.0)]
@@ -420,6 +501,13 @@ def schedule_contacts(
             by_station[c.station].append(c)
         chosen = [c for items in by_station.values() for c in _weighted_interval_schedule(items, setup_time_s)]
     else:
+        exact = None
+        if method == "exact" or (method == "auto" and len(pool) <= 3000):
+            exact = _exact_schedule(pool, setup_time_s, True)
+            if exact is None and method == "exact":
+                raise RuntimeError("exact scheduling needs scipy>=1.9 (pip install scipy)")
+        if exact is not None:
+            return sorted(exact, key=lambda c: (c.start, c.station))
         chosen = []
         for c in sorted(pool, key=lambda c: (-c.key_bits, c.start)):
             if not any(_conflicts(c, d, setup_time_s, True) for d in chosen):
@@ -434,6 +522,92 @@ def daily_key_table(contacts: Sequence[Contact], by: Literal["station", "satelli
     for c in contacts:
         table[c.start.date()][c.station if by == "station" else c.satellite] += c.key_bits
     return {d: dict(v) for d, v in sorted(table.items())}
+
+
+def trusted_relay_key(
+    contacts: Sequence[Contact],
+    station_a: str,
+    station_b: str,
+    satellite_memory_bits: float = float("inf"),
+) -> dict[str, Any]:
+    """Key shared by two stations through trusted-node satellites (Micius-style relay).
+
+    A satellite establishes key ``K_A`` with station A on one pass and ``K_B``
+    with station B on a later (or earlier) pass. It then broadcasts
+    ``K_A ⊕ K_B``, which gives A and B a common key of ``min(K_A, K_B)`` bits
+    (Liao et al., PRL 120, 030501, 2018). Per satellite, the contacts are
+    replayed in time order: key with each station accumulates in an on-board
+    buffer (capped at ``satellite_memory_bits``), and matched amounts are
+    released as relayed key immediately.
+
+    Returns the total relayed bits, the bits per satellite, the time series
+    ``[(time, cumulative_bits)]``, and the unmatched key left in the buffers.
+    """
+    if station_a == station_b:
+        raise ValueError("station_a and station_b must differ")
+    by_sat: dict[str, list[Contact]] = defaultdict(list)
+    for c in contacts:
+        if c.station in (station_a, station_b):
+            by_sat[c.satellite].append(c)
+    events: list[tuple[datetime, float]] = []
+    per_sat: dict[str, float] = {}
+    leftover: dict[str, tuple[float, float]] = {}
+    for sat, items in by_sat.items():
+        buf = {station_a: 0.0, station_b: 0.0}
+        relayed = 0.0
+        for c in sorted(items, key=lambda c: c.end):
+            buf[c.station] = min(buf[c.station] + c.key_bits, satellite_memory_bits)
+            r = min(buf[station_a], buf[station_b])
+            if r > 0:
+                buf[station_a] -= r
+                buf[station_b] -= r
+                relayed += r
+                events.append((c.end, r))
+        per_sat[sat] = relayed
+        leftover[sat] = (buf[station_a], buf[station_b])
+    events.sort()
+    total, series = 0.0, []
+    for t, r in events:
+        total += r
+        series.append((t, total))
+    return {"total_bits": total, "per_satellite": per_sat, "cumulative": series, "unmatched": leftover}
+
+
+def apply_cloud_model(
+    contacts: Sequence[Contact],
+    stations: Sequence[GroundStation],
+    cloud_model: Literal["expected", "sample"] = "expected",
+    climatologies: dict[str, Any] | None = None,
+    threshold_percent: float = 20.0,
+    rng: np.random.Generator | int | None = None,
+) -> list[Contact]:
+    """Return copies of ``contacts`` with cloud-weighted (or cloud-sampled) keys; see :func:`plan_campaign`."""
+    from orbitq.clouds import cloud_climatology, night_of
+
+    if cloud_model not in ("expected", "sample"):
+        raise ValueError("cloud_model must be 'expected' or 'sample'")
+    climatologies = {k.lower(): v for k, v in (climatologies or {}).items()}
+    lon = {st.name: st.longitude_deg for st in stations}
+    clim = {st.name: climatologies.get(st.name.lower()) or cloud_climatology(st) for st in stations}
+    nights: dict[str, dict[date, bool]] = {}
+    if cloud_model == "sample":
+        g = rng if isinstance(rng, np.random.Generator) else np.random.default_rng(rng)
+        for st in stations:
+            ds = {night_of(c.window.tca_utc, lon[st.name]) for c in contacts if c.station == st.name}
+            if ds:
+                lo, hi = min(ds), max(ds)
+                span = [lo + timedelta(days=i) for i in range((hi - lo).days + 1)]
+                nights[st.name] = clim[st.name].sample_clear_nights(span, g)
+    out = []
+    for c in contacts:
+        d = night_of(c.window.tca_utc, lon[c.station])
+        if cloud_model == "expected":
+            p = clim[c.station].clear_probability(d.month, threshold_percent)
+        else:
+            p = 1.0 if nights[c.station][d] else 0.0
+        out.append(c.model_copy(update={"clear_probability": p, "clear_sky_key_bits": c.key_bits,
+                                        "key_bits": c.key_bits * p}))
+    return out
 
 
 class CampaignPlan(BaseModel):
@@ -466,6 +640,11 @@ class CampaignPlan(BaseModel):
         """Key per day of the conflict-free schedule; see :func:`daily_key_table`."""
         return daily_key_table(self.scheduled, by)
 
+    def relay_key(self, station_a: str, station_b: str,
+                  satellite_memory_bits: float = float("inf")) -> dict[str, Any]:
+        """Trusted-relay key between two stations from the schedule; see :func:`trusted_relay_key`."""
+        return trusted_relay_key(self.scheduled, station_a, station_b, satellite_memory_bits)
+
     def cumulative_key_bits(self) -> list[tuple[datetime, float]]:
         """Running total of scheduled key at each contact's LOS."""
         total = 0.0
@@ -483,12 +662,33 @@ def plan_campaign(
     days: float = 1.0,
     setup_time_s: float = 60.0,
     satellite_exclusive: bool = True,
+    schedule_method: Literal["auto", "exact", "greedy"] = "auto",
+    cloud_model: Literal["none", "expected", "sample"] = "none",
+    cloud_climatologies: dict[str, Any] | None = None,
+    cloud_threshold_percent: float = 20.0,
+    rng: np.random.Generator | int | None = None,
     **predict_kwargs: Any,
 ) -> CampaignPlan:
     """Predict, evaluate and schedule all contacts over ``days`` days.
 
     ``predict_kwargs`` go to :func:`predict_contacts` (mask, protocol,
     ``dark_only``, telescope parameters and so on).
+
+    Clouds (:mod:`orbitq.clouds`):
+
+    * ``"none"`` (default): clear sky everywhere, as before.
+    * ``"expected"``: each contact's key is multiplied by the monthly
+      probability that the station's night-time cloud cover is at most
+      ``cloud_threshold_percent``, so totals are climatological expectations.
+    * ``"sample"``: one random weather realisation. Clear and cloudy nights
+      are drawn per station from a two-state Markov chain fitted to ERA5. Keys
+      on cloudy nights are set to 0, and the scheduler (which has perfect
+      knowledge of the weather) skips them. Use several ``rng`` seeds to get
+      the spread.
+
+    ``cloud_climatologies`` maps station names (lower case) to
+    :class:`~orbitq.clouds.CloudClimatology`. Missing stations use the
+    bundled data (built-in stations only).
     """
     if days <= 0:
         raise ValueError("days must be positive")
@@ -496,7 +696,10 @@ def plan_campaign(
         start_time_utc = start_time_utc.replace(tzinfo=timezone.utc)
     duration = days * 86400.0
     contacts = predict_contacts(satellites, stations, start_time_utc, duration, **predict_kwargs)
-    scheduled = schedule_contacts(contacts, setup_time_s, satellite_exclusive)
+    if cloud_model != "none":
+        contacts = apply_cloud_model(contacts, stations, cloud_model, cloud_climatologies,
+                                     cloud_threshold_percent, rng)
+    scheduled = schedule_contacts(contacts, setup_time_s, satellite_exclusive, method=schedule_method)
     return CampaignPlan(start_utc=start_time_utc, duration_s=duration, contacts=contacts, scheduled=scheduled)
 
 

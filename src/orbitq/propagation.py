@@ -17,8 +17,10 @@ Conventions
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from sgp4.api import Satrec, jday
@@ -317,7 +319,93 @@ def pass_geometry_array(
 # Full pass simulation
 # ---------------------------------------------------------------------------
 
-def simulate_pass(
+_PASS_FIELDS = (
+    "elevation_deg", "azimuth_deg", "slant_range_km", "doppler_khz", "transmittance_eta",
+    "background_rate_hz", "depolarizing_prob", "fried_parameter_m", "scintillation_index",
+    "geometric_transmittance", "atmospheric_transmittance", "sun_elevation_deg", "coupling_efficiency",
+)
+
+
+@dataclass
+class PassArrays:
+    """Column-oriented pass results: one NumPy array per :class:`~orbitq.models.PassResult` field.
+
+    ``offset_s`` holds seconds from ``start_time_utc``. ``len()`` is the number of steps.
+    """
+
+    start_time_utc: datetime
+    offset_s: np.ndarray
+    elevation_deg: np.ndarray
+    azimuth_deg: np.ndarray
+    slant_range_km: np.ndarray
+    doppler_khz: np.ndarray
+    transmittance_eta: np.ndarray
+    background_rate_hz: np.ndarray
+    depolarizing_prob: np.ndarray
+    fried_parameter_m: np.ndarray
+    scintillation_index: np.ndarray
+    geometric_transmittance: np.ndarray
+    atmospheric_transmittance: np.ndarray
+    sun_elevation_deg: np.ndarray
+    coupling_efficiency: np.ndarray
+
+    def __len__(self) -> int:
+        return int(self.offset_s.size)
+
+    @classmethod
+    def empty(cls, start_time_utc: datetime) -> PassArrays:
+        z = np.zeros(0)
+        return cls(start_time_utc, z, *([z] * len(_PASS_FIELDS)))
+
+    @classmethod
+    def from_results(cls, results: list[PassResult]) -> PassArrays:
+        """Build from a list of :class:`~orbitq.models.PassResult` (for example a loaded CSV)."""
+        if not results:
+            return cls.empty(datetime.now(timezone.utc))
+        t0 = results[0].time_utc
+        cols = {f: np.array([float(getattr(r, f) if getattr(r, f) is not None else np.nan) for r in results])
+                for f in _PASS_FIELDS}
+        off = np.array([(r.time_utc - t0).total_seconds() for r in results])
+        return cls(start_time_utc=t0, offset_s=off, **cols)
+
+    @property
+    def times(self) -> list[datetime]:
+        """UTC timestamps of every step."""
+        return [self.start_time_utc + timedelta(seconds=float(o)) for o in self.offset_s]
+
+    @property
+    def step_s(self) -> float:
+        """Time step (s); 1.0 for passes shorter than two steps."""
+        return float(self.offset_s[1] - self.offset_s[0]) if len(self) > 1 else 1.0
+
+    def to_dict(self) -> dict[str, np.ndarray]:
+        """Columns as a dictionary, with ``time_utc`` as ``datetime64[us]``."""
+        t0 = np.datetime64(self.start_time_utc.replace(tzinfo=None), "us")
+        out: dict[str, np.ndarray] = {"time_utc": t0 + (self.offset_s * 1e6).astype("timedelta64[us]")}
+        out.update({f: getattr(self, f) for f in _PASS_FIELDS})
+        return out
+
+    def to_dataframe(self) -> Any:
+        """A ``pandas.DataFrame`` (needs ``pip install orbitq[analysis]``); ``time_utc`` is tz-aware."""
+        import pandas as pd
+
+        df = pd.DataFrame(self.to_dict())
+        df["time_utc"] = df["time_utc"].dt.tz_localize("UTC")
+        return df
+
+    def to_results(self) -> list[PassResult]:
+        """Convert to a list of validated :class:`~orbitq.models.PassResult` rows."""
+        cols = [getattr(self, f) for f in _PASS_FIELDS]
+        out = []
+        for k, off in enumerate(self.offset_s):
+            vals = {f: float(c[k]) for f, c in zip(_PASS_FIELDS, cols)}
+            if math.isnan(vals["sun_elevation_deg"]):
+                vals["sun_elevation_deg"] = None  # type: ignore[assignment]
+            out.append(PassResult(time_utc=self.start_time_utc + timedelta(seconds=float(off)), **vals))
+        return out
+
+
+def simulate_pass_arrays(
     tle_lines: tuple[str, str] | str,
     station: GroundStation,
     duration_s: float = 600.0,
@@ -345,63 +433,20 @@ def simulate_pass(
     sky_model: str = "uniform",
     cie_sky_type: int = 12,
     sky_atmosphere: SkyAtmosphere | None = None,
-) -> list[PassResult]:
-    """Simulate a satellite pass and return per-step quantum channel results.
+    spectral_extinction: bool = False,
+) -> PassArrays:
+    """Vectorised core of :func:`simulate_pass`: same parameters, results as NumPy arrays.
 
-    Parameters mirror :class:`~orbitq.models.SimulationConfig`. If
-    ``config`` is given it takes precedence and the other keyword
-    arguments are ignored (except ``tle_lines``/``station`` overrides
-    are still taken from ``config`` when present).
+    Returns a :class:`PassArrays` (one array per :class:`~orbitq.models.PassResult`
+    column). It skips building one Pydantic object per step, which is about
+    10× faster for long passes and Monte Carlo loops. Convert with
+    :meth:`PassArrays.to_results` or :meth:`PassArrays.to_dataframe`.
 
-    Returns
-    -------
-    list[PassResult]
-        One entry per time step, in chronological order. Steps below
-        ``min_elevation_deg`` are still returned (with their physical
-        values) so callers can filter — pass ``min_elevation_deg`` to
-        drop them instead.
-
-    Notes
-    -----
-    * Extinction accounts for the station altitude (``station.altitude_m``).
-    * ``pointing_jitter_urad`` multiplies η by ``θ²/(θ² + 4σ²)``.
-    * With ``aperture_averaging`` the stored ``scintillation_index`` is the
-      power scintillation index of the telescope (``A σ_I²``), which is
-      what fading-averaged key rates should use. Set it to ``False`` for
-      the point-receiver value.
-    * In ``AUTO`` weather the background includes twilight and, if
-      ``include_moon``, scattered moonlight toward the satellite
-      (Krisciunas & Schaefer 1991).
-    * ``receiver_coupling`` adds turbulence-dependent loss *after* the
-      pupil (:mod:`orbitq.turbulence`):
-
-      - ``"none"`` (default) applies no such loss;
-      - ``"field_stop"`` is the encircled energy of the short-exposure
-        Kolmogorov PSF inside ``field_of_view_urad`` (full angle), the same
-        FOV that sets the background;
-      - ``"smf"`` is single-mode-fibre coupling (Dikmelik & Davidson 2005).
-
-      ``rx_tracking_jitter_urad`` is the residual one-axis tracking error of
-      the receiver's fine-pointing loop. The factor is stored in
-      ``coupling_efficiency`` and multiplied into η.
-    * ``fried_parameter_m`` uses the Hufnagel–Valley profile referenced
-      to the station altitude (:func:`orbitq.turbulence.fried_parameter_site`).
-      ``cn2_ground`` and ``wind_rms_ms`` set the profile (HV-5/7 by default).
-    * ``sky_model`` (``AUTO`` weather only) selects the scattered-sunlight
-      background toward the satellite (:mod:`orbitq.skyradiance`):
-
-      - ``"uniform"`` (default): solar elevation only, capped at the
-        ``CLEAR_DAY`` level (the v0.6 behaviour);
-      - ``"cie"``: the same zenith level times the CIE S 011 angular
-        distribution of sky type ``cie_sky_type`` (brighter near the sun and
-        the horizon);
-      - ``"radiative_transfer"``: absolute single-scattering radiance in a
-        spherical atmosphere with Earth shadow (``sky_atmosphere`` sets
-        aerosols), with a multiple-scattering twilight floor.
-
-      Moonlight is added on top in every model.
-    * Every step is computed in one vectorised pass (a single SGP4 array
-      call). v0.7 is about 25× faster than v0.6 with identical results.
+    ``spectral_extinction=True`` scales the weather-preset extinction (defined
+    at 810 nm) to ``wavelength_nm`` with
+    :func:`orbitq.atmosphere.extinction_at_wavelength`. This is recommended for
+    1550 nm, where the clear-sky optical depth is about 2.5× smaller. It is off by
+    default so that published validations reproduce exactly.
     """
     if config is not None:
         station = config.station
@@ -453,6 +498,10 @@ def simulate_pass(
         from orbitq.models import EXTINCTION_PER_KM
 
         extinction_per_km = EXTINCTION_PER_KM[weather]
+        if spectral_extinction:
+            from orbitq.atmosphere import extinction_at_wavelength
+
+            extinction_per_km = float(extinction_at_wavelength(extinction_per_km, wavelength_nm))
 
     n_steps = int(duration_s / step_s) + 1
     g = pass_geometry_array(sat, station, start_time_utc, n_steps, step_s, wavelength_nm)
@@ -460,7 +509,7 @@ def simulate_pass(
     if min_elevation_deg is not None:
         idx = idx[g["elevation_deg"] >= min_elevation_deg]
     if idx.size == 0:
-        return []
+        return PassArrays.empty(start_time_utc)
     elev = g["elevation_deg"][idx]
     az = g["azimuth_deg"][idx]
     rng = g["slant_range_km"][idx]
@@ -532,28 +581,113 @@ def simulate_pass(
     # --- Quantum mapping ---
     p_err = np.asarray(depolarizing_probability(eta, source_rate_hz=source_rate_hz, background_rate_hz=r_bg))
 
-    doppler = g["doppler_khz"][idx]
-    results: list[PassResult] = []
-    for k, i in enumerate(idx):
-        results.append(
-            PassResult(
-                time_utc=start_time_utc + timedelta(seconds=float(i) * step_s),
-                elevation_deg=float(elev[k]),
-                azimuth_deg=float(az[k]),
-                slant_range_km=float(rng[k]),
-                doppler_khz=float(doppler[k]),
-                transmittance_eta=float(eta[k]),
-                background_rate_hz=float(r_bg[k]),
-                depolarizing_prob=float(p_err[k]),
-                fried_parameter_m=float(r0[k]),
-                scintillation_index=float(sigma_i2[k]),
-                geometric_transmittance=float(eta_geo[k]),
-                atmospheric_transmittance=float(eta_atm[k]),
-                sun_elevation_deg=float(sun_el[k]),
-                coupling_efficiency=float(coupling[k]),
-            )
-        )
-    return results
+    return PassArrays(
+        start_time_utc=start_time_utc,
+        offset_s=idx.astype(float) * step_s,
+        elevation_deg=elev,
+        azimuth_deg=az,
+        slant_range_km=rng,
+        doppler_khz=g["doppler_khz"][idx],
+        transmittance_eta=eta,
+        background_rate_hz=np.asarray(r_bg, dtype=float),
+        depolarizing_prob=p_err,
+        fried_parameter_m=r0,
+        scintillation_index=sigma_i2,
+        geometric_transmittance=eta_geo,
+        atmospheric_transmittance=eta_atm,
+        sun_elevation_deg=np.asarray(sun_el, dtype=float),
+        coupling_efficiency=np.asarray(coupling, dtype=float),
+    )
+
+
+def simulate_pass(
+    tle_lines: tuple[str, str] | str,
+    station: GroundStation,
+    duration_s: float = 600.0,
+    step_s: float = 10.0,
+    start_time_utc: datetime | None = None,
+    wavelength_nm: float = 810.0,
+    telescope_diameter_m: float = 1.0,
+    beam_divergence_urad: float = 10.0,
+    system_efficiency: float = 0.5,
+    weather: WeatherProfile = WeatherProfile.CLEAR_NIGHT,
+    extinction_per_km: float | None = None,
+    source_rate_hz: float = 1.0e8,
+    detector_dark_rate_hz: float = 100.0,
+    field_of_view_urad: float = 50.0,
+    filter_bandwidth_nm: float = 1.0,
+    min_elevation_deg: float | None = None,
+    config: SimulationConfig | None = None,
+    pointing_jitter_urad: float = 0.0,
+    aperture_averaging: bool = True,
+    include_moon: bool = True,
+    receiver_coupling: str = "none",
+    rx_tracking_jitter_urad: float = 0.0,
+    cn2_ground: float = 1.0e-14,
+    wind_rms_ms: float = 21.0,
+    sky_model: str = "uniform",
+    cie_sky_type: int = 12,
+    sky_atmosphere: SkyAtmosphere | None = None,
+    spectral_extinction: bool = False,
+) -> list[PassResult]:
+    """Simulate a satellite pass and return per-step quantum channel results.
+
+    Parameters mirror :class:`~orbitq.models.SimulationConfig`. If
+    ``config`` is given it takes precedence and the other keyword
+    arguments are ignored (except ``tle_lines``/``station`` overrides
+    are still taken from ``config`` when present).
+
+    Returns
+    -------
+    list[PassResult]
+        One entry per time step, in chronological order. Steps below
+        ``min_elevation_deg`` are still returned (with their physical
+        values) so callers can filter — pass ``min_elevation_deg`` to
+        drop them instead.
+
+    Notes
+    -----
+    * Extinction accounts for the station altitude (``station.altitude_m``).
+    * ``pointing_jitter_urad`` multiplies η by ``θ²/(θ² + 4σ²)``.
+    * With ``aperture_averaging`` the stored ``scintillation_index`` is the
+      power scintillation index of the telescope (``A σ_I²``), which is
+      what fading-averaged key rates should use. Set it to ``False`` for
+      the point-receiver value.
+    * In ``AUTO`` weather the background includes twilight and, if
+      ``include_moon``, scattered moonlight toward the satellite
+      (Krisciunas & Schaefer 1991).
+    * ``receiver_coupling`` adds turbulence-dependent loss *after* the
+      pupil (:mod:`orbitq.turbulence`):
+
+      - ``"none"`` (default) applies no such loss;
+      - ``"field_stop"`` is the encircled energy of the short-exposure
+        Kolmogorov PSF inside ``field_of_view_urad`` (full angle), the same
+        FOV that sets the background;
+      - ``"smf"`` is single-mode-fibre coupling (Dikmelik & Davidson 2005).
+
+      ``rx_tracking_jitter_urad`` is the residual one-axis tracking error of
+      the receiver's fine-pointing loop. The factor is stored in
+      ``coupling_efficiency`` and multiplied into η.
+    * ``fried_parameter_m`` uses the Hufnagel–Valley profile referenced
+      to the station altitude (:func:`orbitq.turbulence.fried_parameter_site`).
+      ``cn2_ground`` and ``wind_rms_ms`` set the profile (HV-5/7 by default).
+    * ``sky_model`` (``AUTO`` weather only) selects the scattered-sunlight
+      background toward the satellite (:mod:`orbitq.skyradiance`):
+
+      - ``"uniform"`` (default): solar elevation only, capped at the
+        ``CLEAR_DAY`` level (the v0.6 behaviour);
+      - ``"cie"``: the same zenith level times the CIE S 011 angular
+        distribution of sky type ``cie_sky_type`` (brighter near the sun and
+        the horizon);
+      - ``"radiative_transfer"``: absolute single-scattering radiance in a
+        spherical atmosphere with Earth shadow (``sky_atmosphere`` sets
+        aerosols), with a multiple-scattering twilight floor.
+
+      Moonlight is added on top in every model.
+    * Every step is computed in one vectorised pass (a single SGP4 array
+      call). v0.7 is about 25× faster than v0.6 with identical results.
+    """
+    return simulate_pass_arrays(tle_lines=tle_lines, station=station, duration_s=duration_s, step_s=step_s, start_time_utc=start_time_utc, wavelength_nm=wavelength_nm, telescope_diameter_m=telescope_diameter_m, beam_divergence_urad=beam_divergence_urad, system_efficiency=system_efficiency, weather=weather, extinction_per_km=extinction_per_km, source_rate_hz=source_rate_hz, detector_dark_rate_hz=detector_dark_rate_hz, field_of_view_urad=field_of_view_urad, filter_bandwidth_nm=filter_bandwidth_nm, min_elevation_deg=min_elevation_deg, config=config, pointing_jitter_urad=pointing_jitter_urad, aperture_averaging=aperture_averaging, include_moon=include_moon, receiver_coupling=receiver_coupling, rx_tracking_jitter_urad=rx_tracking_jitter_urad, cn2_ground=cn2_ground, wind_rms_ms=wind_rms_ms, sky_model=sky_model, cie_sky_type=cie_sky_type, sky_atmosphere=sky_atmosphere, spectral_extinction=spectral_extinction).to_results()
 
 
 def clock_doppler(

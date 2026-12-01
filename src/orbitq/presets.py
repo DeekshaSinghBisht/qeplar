@@ -33,6 +33,8 @@ from functools import lru_cache
 from importlib import resources
 from typing import Any
 
+import numpy as np
+
 from orbitq.models import GroundStation, get_builtin_station
 
 __all__ = [
@@ -904,3 +906,176 @@ def yin2020_finite_key_check(
         "model_coincidence_hz": rate, "model_n_sifted": n_pred, "model_n_ratio": n_pred / n,
         "model_secure_bits": bbm92_symmetric_finite_key(n_pred, q * n_pred, 1e-9, 1e-9, 1.0).key_length_bits,
     }
+
+
+#: Published Bell tests of the Micius entanglement source.
+#: 2017 (Yin et al., Science 356, 1140, 2017; arXiv:1707.01339): S = 2.37 ± 0.09
+#: from 1167 Bell trials in 1059 s; ground two-photon state fidelity
+#: 0.869 ± 0.085; source fidelity at the satellite 0.907 ± 0.007.
+#: 2020 (Yin et al., Nature 582, 501, 2020): S = 2.56 ± 0.07, QBER 4.5 %.
+#: Per-station background 500–2000 counts/s, 2.5 ns coincidence window (2017).
+YIN_CHSH: dict[str, dict[str, float]] = {
+    "2017": {"chsh": 2.37, "chsh_err": 0.09, "fidelity": 0.869, "fidelity_err": 0.085,
+             "source_fidelity": 0.907, "n_trials": 1167.0},
+    "2020": {"chsh": 2.56, "chsh_err": 0.07, "qber": 0.045},
+}
+YIN_2017_BACKGROUND_HZ: tuple[float, float] = (500.0, 2000.0)
+
+
+def werner_visibility_from_fidelity(fidelity: float) -> float:
+    """Visibility ``V = (4F − 1)/3`` of a Werner state with Bell-state fidelity ``F``."""
+    return (4.0 * fidelity - 1.0) / 3.0
+
+
+def yin_chsh_check(offset_db: float | None = None) -> dict[str, Any]:
+    """Bell-test checks against Yin et al. (2017, 2020).
+
+    1. **Consistency.** The published state fidelity (2017, through the
+       Werner visibility ``V = (4F − 1)/3``) or QBER (2020, ``V = 1 − 2Q``)
+       predicts the published CHSH value ``S = 2√2 V``
+       (:func:`orbitq.channel.chsh_from_qber`). For 2017 the statistical error
+       expected from 1167 trials and the limit set by the on-board source
+       fidelity (0.907) are also reported.
+    2. **Forward model of the 2017 pass.** Using the same real-TLE geometry
+       and fitted per-link offset as :func:`yin2017_coincidence_check`, the
+       true coincidences ``R η_D η_L`` and the accidentals
+       ``S_D S_L τ_c`` (singles = pair rate × η + background, 500–2000 cps,
+       τ_c = 2.5 ns) give the accidental-only QBER and therefore an *upper
+       bound* on S (zero intrinsic error). The source/analyser error ``e_d``
+       needed to bring the prediction down to the published 2.37 is reported.
+       The fully forward prediction ``chsh_forward`` takes ``e_d`` from the
+       on-board source fidelity (0.907 → 6.2 %) and adds the accidentals.
+    """
+    from orbitq.channel import chsh_from_qber, chsh_statistical_error, qber_from_chsh
+
+    v17, v20 = YIN_CHSH["2017"], YIN_CHSH["2020"]
+    q17 = (1.0 - werner_visibility_from_fidelity(v17["fidelity"])) / 2.0
+    q_src = (1.0 - werner_visibility_from_fidelity(v17["source_fidelity"])) / 2.0
+    consistency: dict[str, dict[str, Any]] = {
+        "2017": {"input": f"fidelity {v17['fidelity']:.3f}", "qber": q17, "measured_chsh": v17["chsh"],
+                 "measured_err": v17["chsh_err"], "predicted_chsh": float(chsh_from_qber(q17)),
+                 "source_limit_chsh": float(chsh_from_qber(q_src)),
+                 "predicted_err": chsh_statistical_error(v17["n_trials"], v17["chsh"])},
+        "2020": {"input": f"QBER {v20['qber']:.1%}", "qber": v20["qber"], "measured_chsh": v20["chsh"],
+                 "measured_err": v20["chsh_err"], "predicted_chsh": float(chsh_from_qber(v20["qber"]))},
+    }
+    for c in consistency.values():
+        c["deviation_sigma"] = (c["predicted_chsh"] - c["measured_chsh"]) / c["measured_err"]
+    if offset_db is None:
+        offset_db = yin2020_single_link_comparison()["previous"]["offset_db"]
+    tle = historical_tle("micius_2016-11-25")
+    dlh = _yin_link(tle, "delingha", YIN_2017_PASS_START_UTC, 400.0, 1.0, None, -90.0)
+    lij = _yin_link(tle, "lijiang", YIN_2017_PASS_START_UTC, 400.0, 1.0, None, -90.0)
+    both = [(d, li) for d, li in zip(dlh, lij) if d[1] >= 10.0 and li[1] >= 10.0]
+    rate = YIN_ENTANGLEMENT["pair_rate_hz"]
+    tau = 2.5e-9
+    forward: dict[str, dict[str, float]] = {}
+    for bg in YIN_2017_BACKGROUND_HZ:
+        c_tot = a_tot = 0.0
+        for d, li in both:
+            ed = 10.0 ** (-(d[2] + offset_db) / 10.0)
+            el = 10.0 ** (-(li[2] + offset_db) / 10.0)
+            c_tot += rate * ed * el
+            a_tot += (rate * ed + bg) * (rate * el + bg) * tau
+        q_acc = 0.5 * a_tot / (c_tot + a_tot)
+        q_meas = qber_from_chsh(YIN_CHSH["2017"]["chsh"])
+        # Q = e_d (1 − f) + f/2 with f = A/(C + A)  →  e_d = (Q − f/2)/(1 − f)
+        f = a_tot / (c_tot + a_tot)
+        forward[f"{bg:.0f}"] = {
+            "background_hz": bg, "accidental_fraction": f, "qber_accidental": q_acc,
+            "chsh_upper_bound": float(chsh_from_qber(q_acc)),
+            "implied_intrinsic_error": max((q_meas - f / 2.0) / (1.0 - f), 0.0),
+            "chsh_forward": float(chsh_from_qber(q_src * (1.0 - f) + f / 2.0)),
+        }
+    return {"consistency": consistency, "forward_2017": forward, "window_s": float(len(both))}
+
+
+# ---------------------------------------------------------------------------
+# Sky radiance vs AERONET almucantar scans
+# ---------------------------------------------------------------------------
+
+
+def _aeronet_data() -> dict[str, Any]:
+    text = resources.files("orbitq").joinpath("data/aeronet_gsfc_2019-06-11.json").read_text()
+    return dict(json.loads(text))
+
+
+def aeronet_sky_comparison(
+    surface_albedo: float | str = "vegetation",
+    symmetry_tolerance: float = 0.20,
+    min_azimuth_deg: float = 6.0,
+) -> dict[str, Any]:
+    """Compare :func:`orbitq.skyradiance.sky_radiance_rt` with measured sky radiance.
+
+    Data: the 27 almucantar scans at 675, 870 and 1020 nm from the AERONET
+    Cimel sun photometer at NASA GSFC (Greenbelt, MD) on 11 June 2019, a very
+    clear day (AOD₅₀₀ 0.043–0.076). Source: AERONET Version 3 raw sky radiance
+    (Holben et al. 1998; Giles et al. 2019). Only the measured AOD₅₀₀ and the
+    440–870 nm Ångström exponent at the scan time go into the model; every
+    other parameter is the :class:`~orbitq.skyradiance.SkyAtmosphere` default.
+
+    Cloud screening uses the standard AERONET symmetry test: left and right
+    almucantar branches at the same azimuth must agree within
+    ``symmetry_tolerance``. Scans with fewer than half of their pairs passing
+    are dropped. The aureole (``|φ| < min_azimuth_deg``) is excluded.
+
+    Returns per-scan median ratios (model / measured) and, per wavelength and
+    per scattering-angle band, the median ratio and the rms of log₁₀(ratio).
+    """
+    from orbitq.skyradiance import SkyAtmosphere, sky_radiance_rt
+
+    d = _aeronet_data()
+    az = np.asarray(d["azimuth_deg"], dtype=float)
+    scans_out = []
+    pooled: dict[float, list[tuple[float, float]]] = {}
+    for sc in d["scans"]:
+        rad = np.array([np.nan if x is None else x for x in sc["radiance_uW_cm2_sr_nm"]]) * 1e-2  # → W/m²/sr/nm
+        theta = np.array([np.nan if x is None else x for x in sc["scattering_angle_deg"]])
+        pairs: list[tuple[float, float, float]] = []
+        seen: set[float] = set()
+        n_pairs = 0
+        for k, a in enumerate(az):
+            if a < min_azimuth_deg or a in seen:
+                continue
+            j = np.flatnonzero(az == -a) if a < 180 else np.flatnonzero(az == -180.0)
+            if j.size == 0:
+                continue
+            seen.add(a)
+            r1, r2 = rad[k], rad[j[0]]
+            if not (np.isfinite(r1) and np.isfinite(r2)):
+                continue
+            n_pairs += 1
+            if abs(r1 - r2) / (0.5 * (r1 + r2)) <= symmetry_tolerance:
+                pairs.append((a, 0.5 * (r1 + r2), float(theta[k])))
+        clear = n_pairs > 0 and len(pairs) >= 0.5 * n_pairs
+        el = 90.0 - sc["solar_zenith_deg"]
+        alpha = sc["angstrom_440_870"]
+        atm = SkyAtmosphere(aerosol_optical_depth_550=sc["aod_500"] * (550.0 / 500.0) ** (-alpha),
+                            angstrom_exponent=alpha, surface_albedo=surface_albedo)  # type: ignore[arg-type]
+        ratio = np.array([])
+        if pairs:
+            phi = np.array([p[0] for p in pairs])
+            meas = np.array([p[1] for p in pairs])
+            model = np.asarray(sky_radiance_rt(el, phi, el, 0.0, wavelength_nm=sc["wavelength_nm"],
+                                               station_altitude_m=d["elevation_m"], atmosphere=atm))
+            ratio = model / meas
+            if clear:
+                pooled.setdefault(sc["wavelength_nm"], []).extend(zip([p[2] for p in pairs], ratio))
+        scans_out.append({"time_utc": sc["time_utc"], "wavelength_nm": sc["wavelength_nm"],
+                          "solar_zenith_deg": sc["solar_zenith_deg"], "aod_500": sc["aod_500"],
+                          "clear": bool(clear), "pairs_passing": len(pairs), "pairs": n_pairs,
+                          "median_ratio": float(np.median(ratio)) if ratio.size else float("nan")})
+    bands = ((6.0, 20.0), (20.0, 60.0), (60.0, 100.0), (100.0, 181.0))
+    summary: dict[float, dict[str, Any]] = {}
+    for wl, vals in sorted(pooled.items()):
+        th = np.array([v[0] for v in vals])
+        r = np.array([v[1] for v in vals])
+        summary[wl] = {
+            "n": int(r.size), "median_ratio": float(np.median(r)),
+            "rms_dex": float(np.sqrt(np.mean(np.log10(r) ** 2))),
+            "within_factor_2": float(np.mean((r > 0.5) & (r < 2.0))),
+            "bands": {f"{lo:.0f}-{min(hi, 180):.0f}": float(np.median(r[(th >= lo) & (th < hi)]))
+                      for lo, hi in bands if np.any((th >= lo) & (th < hi))},
+        }
+    return {"scans": scans_out, "by_wavelength": summary, "surface_albedo": surface_albedo,
+            "n_clear_scans": sum(s["clear"] for s in scans_out), "n_scans": len(scans_out)}
